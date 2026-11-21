@@ -257,7 +257,8 @@ const ClientsPage: React.FC = () => {
     registrationDate: string,
     registrarName: string,
     certificateDetails: CertificateDetails,
-    talaqDates?: { talaqDate1?: string; talaqDate2?: string; talaqDate3?: string }
+    talaqDates?: { talaqDate1?: string; talaqDate2?: string; talaqDate3?: string },
+    divorceDate?: string
   ) => {
     if (!user) return;
     try {
@@ -269,7 +270,8 @@ const ClientsPage: React.FC = () => {
         registrationDate,
         registrarName,
         certificateDetails,
-        talaqDates
+        talaqDates,
+        divorceDate
       );
       showToast('Divorce application verified successfully', 'success');
       setVerifyDivorceModalState({ isOpen: false, applicationId: '' });
@@ -609,8 +611,8 @@ const ClientsPage: React.FC = () => {
                   type="button"
                   onClick={() => handleTabChange(tab.id)}
                   className={`group relative flex items-center gap-2 sm:gap-2.5 px-3.5 sm:px-5 py-2.5 sm:py-3 rounded-t-xl transition-all duration-150 select-none text-xs sm:text-sm font-medium ${isActive
-                      ? 'bg-white text-gray-900 border-t-2 border-t-gold-500 border-x border-slate-200/90 shadow-[0_-2px_8px_rgba(0,0,0,0.04)] font-semibold z-10 -mb-[1px]'
-                      : 'bg-slate-200/50 hover:bg-slate-200/90 text-gray-600 hover:text-gray-900 border border-transparent'
+                    ? 'bg-white text-gray-900 border-t-2 border-t-gold-500 border-x border-slate-200/90 shadow-[0_-2px_8px_rgba(0,0,0,0.04)] font-semibold z-10 -mb-[1px]'
+                    : 'bg-slate-200/50 hover:bg-slate-200/90 text-gray-600 hover:text-gray-900 border border-transparent'
                     }`}
                 >
                   <span className="flex-shrink-0">{tab.icon}</span>
@@ -1621,8 +1623,8 @@ const ClientsPage: React.FC = () => {
                       onClick={() => setPage(p)}
                       disabled={isFetching}
                       className={`min-w-[28px] sm:min-w-[32px] h-7 sm:h-8 rounded-lg text-xs font-medium transition-colors ${page === p
-                          ? 'bg-gold-500 text-white shadow-sm font-semibold'
-                          : 'text-gray-700 hover:bg-gray-100'
+                        ? 'bg-gold-500 text-white shadow-sm font-semibold'
+                        : 'text-gray-700 hover:bg-gray-100'
                         }`}
                     >
                       {p}

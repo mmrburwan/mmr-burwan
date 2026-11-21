@@ -356,8 +356,9 @@ const ViewDivorceApplicationPage: React.FC = () => {
 
             {/* Second Line: Dates */}
             <div className="pt-2 border-t border-gold-200/50">
-              {tripleTalaq || talaqDate2 || talaqDate3 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4 text-xs sm:text-sm">
+                {
+                  tripleTalaq?(
+                <div className = "grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4 text-xs sm:text-sm" >
                   <div>
                     <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Date of 1st Talaq</p>
                     <p className="font-medium text-gray-900">
@@ -377,724 +378,732 @@ const ViewDivorceApplicationPage: React.FC = () => {
                     </p>
                   </div>
                 </div>
-              ) : (
-                <div className="text-xs sm:text-sm">
-                  <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Date of Divorce</p>
-                  <p className="font-medium text-gray-900">
-                    {application.divorceDate ? safeFormatDate(application.divorceDate, 'dd-MM-yyyy') : 'Not provided'}
-                  </p>
-                </div>
+            ) : (
+            <div className="text-xs sm:text-sm">
+              <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Date of Divorce</p>
+              <p className="font-medium text-gray-900">
+                {application.divorceDate ? safeFormatDate(application.divorceDate, 'dd-MM-yyyy') : 'Not provided'}
+              </p>
+            </div>
               )}
-            </div>
           </div>
-          {application.divorceReason && (
-            <div className="mt-3 pt-3 border-t border-gold-200/50">
-              <p className="text-[10px] sm:text-xs text-gray-500 mb-1">Divorce Reason / Notes</p>
-              <p className="text-xs sm:text-sm text-gray-700 bg-white/70 p-2.5 rounded-lg border border-gold-100">
-                {application.divorceReason}
-              </p>
-            </div>
-          )}
-        </Card>
-
-        {/* Husband Personal Details */}
-        <Card className="p-2.5 sm:p-4 lg:p-6">
-          <h3 className="font-semibold text-xs sm:text-sm lg:text-base text-gray-900 mb-1.5 sm:mb-3 lg:mb-4 flex items-center gap-2">
-            <User size={16} className="text-gold-600" />
-            Details of Husband [স্বামীর বিবরণ]
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-3 lg:gap-4 text-xs sm:text-sm">
-            <div>
-              <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Full Name</p>
-              <p className="font-medium text-gray-900">
-                {husband.firstName || '-'} {husband.lastName || ''}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Father's Name</p>
-              <p className="font-medium text-gray-900">{husband.fatherName || '-'}</p>
-            </div>
-            <div>
-              <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Date of Birth</p>
-              <p className="font-medium text-gray-900">
-                {husband.dateOfBirth ? safeFormatDate(husband.dateOfBirth, 'dd-MM-yyyy') : '-'}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Aadhaar Number</p>
-              <p className="font-medium text-gray-900">{formatAadhaar(husband.aadhaarNumber) || '-'}</p>
-            </div>
-            <div>
-              <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Mobile Number</p>
-              <p className="font-medium text-gray-900">{husband.mobileNumber || '-'}</p>
-            </div>
-            <div>
-              <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Voter EPIC No / Admit Card No</p>
-              <p className="font-medium text-gray-900 font-mono">{husband.voterOrRollNo || '-'}</p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Husband Addresses */}
-        <Card className="p-2.5 sm:p-4 lg:p-6">
-          <h3 className="font-semibold text-xs sm:text-sm lg:text-base text-gray-900 mb-1.5 sm:mb-3 lg:mb-4 flex items-center gap-2">
-            <MapPin size={16} className="text-gold-600" />
-            Husband Addresses
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-4 lg:gap-6">
-            <div>
-              <p className="text-[11px] sm:text-sm font-medium text-gray-700 mb-1">Present Address</p>
-              <p className="text-[11px] sm:text-sm text-gray-600 break-words">{formatAddress(husbandCurrentAddress)}</p>
-            </div>
-            <div>
-              <p className="text-[11px] sm:text-sm font-medium text-gray-700 mb-1">Permanent Address</p>
-              <p className="text-[11px] sm:text-sm text-gray-600 break-words">{formatAddress(husbandAddress)}</p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Wife Personal Details */}
-        <Card className="p-2.5 sm:p-4 lg:p-6">
-          <h3 className="font-semibold text-xs sm:text-sm lg:text-base text-gray-900 mb-1.5 sm:mb-3 lg:mb-4 flex items-center gap-2">
-            <Users size={16} className="text-gold-600" />
-            Details of Wife [স্ত্রীর বিবরণ]
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-3 lg:gap-4 text-xs sm:text-sm">
-            <div>
-              <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Full Name</p>
-              <p className="font-medium text-gray-900">
-                {wife.firstName || '-'} {wife.lastName || ''}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Father's Name</p>
-              <p className="font-medium text-gray-900">{wife.fatherName || '-'}</p>
-            </div>
-            <div>
-              <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Date of Birth</p>
-              <p className="font-medium text-gray-900">
-                {wife.dateOfBirth ? safeFormatDate(wife.dateOfBirth, 'dd-MM-yyyy') : '-'}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Aadhaar Number</p>
-              <p className="font-medium text-gray-900">{formatAadhaar(wife.aadhaarNumber || wife.idNumber) || '-'}</p>
-            </div>
-            <div>
-              <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Mobile Number</p>
-              <p className="font-medium text-gray-900">{wife.mobileNumber || '-'}</p>
-            </div>
-            <div>
-              <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Voter EPIC No / Admit Card No</p>
-              <p className="font-medium text-gray-900 font-mono">{wife.voterOrRollNo || '-'}</p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Wife Addresses */}
-        <Card className="p-2.5 sm:p-4 lg:p-6">
-          <h3 className="font-semibold text-xs sm:text-sm lg:text-base text-gray-900 mb-1.5 sm:mb-3 lg:mb-4 flex items-center gap-2">
-            <MapPin size={16} className="text-gold-600" />
-            Wife Addresses
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-4 lg:gap-6">
-            <div>
-              <p className="text-[11px] sm:text-sm font-medium text-gray-700 mb-1">Present Address</p>
-              <p className="text-[11px] sm:text-sm text-gray-600 break-words">{formatAddress(wifeCurrentAddress)}</p>
-            </div>
-            <div>
-              <p className="text-[11px] sm:text-sm font-medium text-gray-700 mb-1">Permanent Address</p>
-              <p className="text-[11px] sm:text-sm text-gray-600 break-words">{formatAddress(wifeAddress)}</p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Uploaded Documents with Full View & Update Capabilities */}
-        <Card className="p-2.5 sm:p-4 lg:p-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 mb-3 border-b border-gray-200 gap-2">
-            <div>
-              <h3 className="font-semibold text-xs sm:text-sm lg:text-base text-gray-900">
-                Uploaded Documents
-              </h3>
-              <p className="text-[10px] sm:text-xs text-gray-500">
-                View or update any uploaded documents for this divorce application
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-xs self-start sm:self-auto"
-              onClick={() => {
-                setAddDocCategory('user');
-                setAddDocType('aadhaar');
-                setShowAddDocModal(true);
-              }}
-            >
-              <Plus size={14} className="mr-1" />
-              Upload Document
-            </Button>
-          </div>
-
-          <div className="space-y-4">
-            {/* Husband Docs */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <p className="text-xs sm:text-sm font-medium text-gray-800 flex items-center gap-1.5">
-                  <User size={14} className="text-gold-600" />
-                  Husband's Documents
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddDocCategory('user');
-                    setAddDocType('aadhaar');
-                    setShowAddDocModal(true);
-                  }}
-                  className="text-[11px] text-gold-700 hover:text-gold-800 font-medium flex items-center gap-1"
-                >
-                  <Plus size={12} /> Add
-                </button>
-              </div>
-
-              <div className="space-y-1.5">
-                {documents
-                  .filter((d) => d.belongsTo === 'user')
-                  .sort((a, b) => {
-                    const order: Record<string, number> = { aadhaar: 1, tenth_certificate: 2, voter_id: 3, photo: 4 };
-                    return (order[a.type] || 99) - (order[b.type] || 99);
-                  })
-                  .map((doc) => (
-                    <div
-                      key={doc.id}
-                      className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 text-[11px] sm:text-sm text-gray-600 p-2 sm:p-3 rounded-lg bg-gray-50 border border-gray-100 min-w-0"
-                    >
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <FileText size={14} className="text-gold-600 flex-shrink-0" />
-                        <div className="flex-1 min-w-0 overflow-hidden">
-                          <p className="font-medium text-[11px] sm:text-sm text-gray-900 truncate">
-                            <span className="text-gray-500 font-normal">{getDocumentTypeLabel(doc.type)}:</span> {doc.name}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 flex-shrink-0">
-                        <Badge
-                          variant={doc.status === 'approved' ? 'success' : doc.status === 'rejected' ? 'error' : 'default'}
-                          className="!text-[9px] sm:!text-xs"
-                        >
-                          {doc.status}
-                        </Badge>
-
-                        {/* View Button */}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="!p-1 sm:!px-2 sm:!py-1 !text-[10px] sm:!text-xs"
-                          onClick={async () => {
-                            setPreviewDocument(doc);
-                            setIsLoadingPreview(true);
-                            setPreviewUrl(null);
-                            try {
-                              const signedUrl = await documentService.getDivorceSignedUrl(doc.id);
-                              setPreviewUrl(signedUrl);
-                            } catch (error: any) {
-                              setPreviewUrl(doc.url);
-                            } finally {
-                              setIsLoadingPreview(false);
-                            }
-                          }}
-                          title="View Document"
-                        >
-                          <Eye size={12} className="sm:mr-1" />
-                          <span className="hidden sm:inline">View</span>
-                        </Button>
-
-                        {/* Update / Re-upload Button */}
-                        <label className="cursor-pointer">
-                          <span className="inline-flex items-center px-2 py-1 text-[10px] sm:text-xs font-medium text-gold-700 bg-gold-50 hover:bg-gold-100 rounded border border-gold-200 transition-colors">
-                            {reuploadingDoc === doc.id ? (
-                              <Loader2 size={12} className="animate-spin sm:mr-1" />
-                            ) : (
-                              <Upload size={12} className="sm:mr-1" />
-                            )}
-                            <span className="hidden sm:inline">Update</span>
-                          </span>
-                          <input
-                            type="file"
-                            className="hidden"
-                            accept={doc.type === 'photo' ? 'image/*' : 'image/*,.pdf'}
-                            disabled={reuploadingDoc === doc.id}
-                            onChange={(e) => handleReuploadFileSelect(doc.id, e)}
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  ))}
-                {documents.filter((d) => d.belongsTo === 'user').length === 0 && (
-                  <div className="p-3 bg-gray-50 rounded-lg border border-dashed border-gray-200 text-center">
-                    <p className="text-[11px] sm:text-sm text-gray-400 italic mb-1.5">No documents uploaded for husband</p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="!text-[10px] sm:!text-xs"
-                      onClick={() => {
-                        setAddDocCategory('user');
-                        setAddDocType('aadhaar');
-                        setShowAddDocModal(true);
-                      }}
-                    >
-                      <Upload size={12} className="mr-1" /> Upload Husband Document
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Wife Docs */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <p className="text-xs sm:text-sm font-medium text-gray-800 flex items-center gap-1.5">
-                  <User size={14} className="text-rose-600" />
-                  Wife's Documents
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddDocCategory('partner');
-                    setAddDocType('aadhaar');
-                    setShowAddDocModal(true);
-                  }}
-                  className="text-[11px] text-gold-700 hover:text-gold-800 font-medium flex items-center gap-1"
-                >
-                  <Plus size={12} /> Add
-                </button>
-              </div>
-
-              <div className="space-y-1.5">
-                {documents
-                  .filter((d) => d.belongsTo === 'partner')
-                  .sort((a, b) => {
-                    const order: Record<string, number> = { aadhaar: 1, tenth_certificate: 2, voter_id: 3, photo: 4 };
-                    return (order[a.type] || 99) - (order[b.type] || 99);
-                  })
-                  .map((doc) => (
-                    <div
-                      key={doc.id}
-                      className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 text-[11px] sm:text-sm text-gray-600 p-2 sm:p-3 rounded-lg bg-gray-50 border border-gray-100 min-w-0"
-                    >
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <FileText size={14} className="text-gold-600 flex-shrink-0" />
-                        <div className="flex-1 min-w-0 overflow-hidden">
-                          <p className="font-medium text-[11px] sm:text-sm text-gray-900 truncate">
-                            <span className="text-gray-500 font-normal">{getDocumentTypeLabel(doc.type)}:</span> {doc.name}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 flex-shrink-0">
-                        <Badge
-                          variant={doc.status === 'approved' ? 'success' : doc.status === 'rejected' ? 'error' : 'default'}
-                          className="!text-[9px] sm:!text-xs"
-                        >
-                          {doc.status}
-                        </Badge>
-
-                        {/* View Button */}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="!p-1 sm:!px-2 sm:!py-1 !text-[10px] sm:!text-xs"
-                          onClick={async () => {
-                            setPreviewDocument(doc);
-                            setIsLoadingPreview(true);
-                            setPreviewUrl(null);
-                            try {
-                              const signedUrl = await documentService.getDivorceSignedUrl(doc.id);
-                              setPreviewUrl(signedUrl);
-                            } catch (error: any) {
-                              setPreviewUrl(doc.url);
-                            } finally {
-                              setIsLoadingPreview(false);
-                            }
-                          }}
-                          title="View Document"
-                        >
-                          <Eye size={12} className="sm:mr-1" />
-                          <span className="hidden sm:inline">View</span>
-                        </Button>
-
-                        {/* Update / Re-upload Button */}
-                        <label className="cursor-pointer">
-                          <span className="inline-flex items-center px-2 py-1 text-[10px] sm:text-xs font-medium text-gold-700 bg-gold-50 hover:bg-gold-100 rounded border border-gold-200 transition-colors">
-                            {reuploadingDoc === doc.id ? (
-                              <Loader2 size={12} className="animate-spin sm:mr-1" />
-                            ) : (
-                              <Upload size={12} className="sm:mr-1" />
-                            )}
-                            <span className="hidden sm:inline">Update</span>
-                          </span>
-                          <input
-                            type="file"
-                            className="hidden"
-                            accept={doc.type === 'photo' ? 'image/*' : 'image/*,.pdf'}
-                            disabled={reuploadingDoc === doc.id}
-                            onChange={(e) => handleReuploadFileSelect(doc.id, e)}
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  ))}
-                {documents.filter((d) => d.belongsTo === 'partner').length === 0 && (
-                  <div className="p-3 bg-gray-50 rounded-lg border border-dashed border-gray-200 text-center">
-                    <p className="text-[11px] sm:text-sm text-gray-400 italic mb-1.5">No documents uploaded for wife</p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="!text-[10px] sm:!text-xs"
-                      onClick={() => {
-                        setAddDocCategory('partner');
-                        setAddDocType('aadhaar');
-                        setShowAddDocModal(true);
-                      }}
-                    >
-                      <Upload size={12} className="mr-1" /> Upload Wife Document
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Joint Docs */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <p className="text-xs sm:text-sm font-medium text-gray-800 flex items-center gap-1.5">
-                  <Users size={14} className="text-gold-600" />
-                  Joint / Marriage Documents
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddDocCategory('joint');
-                    setAddDocType('photo');
-                    setShowAddDocModal(true);
-                  }}
-                  className="text-[11px] text-gold-700 hover:text-gold-800 font-medium flex items-center gap-1"
-                >
-                  <Plus size={12} /> Add
-                </button>
-              </div>
-
-              <div className="space-y-1.5">
-                {documents
-                  .filter((d) => d.belongsTo === 'joint')
-                  .map((doc) => (
-                    <div
-                      key={doc.id}
-                      className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 text-[11px] sm:text-sm text-gray-600 p-2 sm:p-3 rounded-lg bg-gray-50 border border-gray-100 min-w-0"
-                    >
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <FileText size={14} className="text-gold-600 flex-shrink-0" />
-                        <div className="flex-1 min-w-0 overflow-hidden">
-                          <p className="font-medium text-[11px] sm:text-sm text-gray-900 truncate">
-                            <span className="text-gray-500 font-normal">{getDocumentTypeLabel(doc.type)}:</span> {doc.name}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 flex-shrink-0">
-                        <Badge
-                          variant={doc.status === 'approved' ? 'success' : doc.status === 'rejected' ? 'error' : 'default'}
-                          className="!text-[9px] sm:!text-xs"
-                        >
-                          {doc.status}
-                        </Badge>
-
-                        {/* View Button */}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="!p-1 sm:!px-2 sm:!py-1 !text-[10px] sm:!text-xs"
-                          onClick={async () => {
-                            setPreviewDocument(doc);
-                            setIsLoadingPreview(true);
-                            setPreviewUrl(null);
-                            try {
-                              const signedUrl = await documentService.getDivorceSignedUrl(doc.id);
-                              setPreviewUrl(signedUrl);
-                            } catch (error: any) {
-                              setPreviewUrl(doc.url);
-                            } finally {
-                              setIsLoadingPreview(false);
-                            }
-                          }}
-                          title="View Document"
-                        >
-                          <Eye size={12} className="sm:mr-1" />
-                          <span className="hidden sm:inline">View</span>
-                        </Button>
-
-                        {/* Update / Re-upload Button */}
-                        <label className="cursor-pointer">
-                          <span className="inline-flex items-center px-2 py-1 text-[10px] sm:text-xs font-medium text-gold-700 bg-gold-50 hover:bg-gold-100 rounded border border-gold-200 transition-colors">
-                            {reuploadingDoc === doc.id ? (
-                              <Loader2 size={12} className="animate-spin sm:mr-1" />
-                            ) : (
-                              <Upload size={12} className="sm:mr-1" />
-                            )}
-                            <span className="hidden sm:inline">Update</span>
-                          </span>
-                          <input
-                            type="file"
-                            className="hidden"
-                            accept={doc.type === 'photo' ? 'image/*' : 'image/*,.pdf'}
-                            disabled={reuploadingDoc === doc.id}
-                            onChange={(e) => handleReuploadFileSelect(doc.id, e)}
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  ))}
-                {documents.filter((d) => d.belongsTo === 'joint').length === 0 && (
-                  <div className="p-3 bg-gray-50 rounded-lg border border-dashed border-gray-200 text-center">
-                    <p className="text-[11px] sm:text-sm text-gray-400 italic mb-1.5">No joint documents / photograph uploaded</p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="!text-[10px] sm:!text-xs"
-                      onClick={() => {
-                        setAddDocCategory('joint');
-                        setAddDocType('photo');
-                        setShowAddDocModal(true);
-                      }}
-                    >
-                      <Upload size={12} className="mr-1" /> Upload Joint Photo / Marriage Doc
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        {/* Declarations */}
-        {declarations && (
-          <Card className="p-3 sm:p-4 lg:p-6">
-            <h3 className="font-semibold text-xs sm:text-sm lg:text-base text-gray-900 mb-2 sm:mb-3">Declarations</h3>
-            <div className="space-y-2 text-xs sm:text-sm text-gray-700">
-              <div className="flex items-start gap-2">
-                <CheckCircle size={14} className="text-emerald-600 mt-0.5 flex-shrink-0" />
-                <span>All information provided in this divorce application is true and correct to the best of knowledge.</span>
-              </div>
-              <div className="flex items-start gap-2">
-                <CheckCircle size={14} className="text-emerald-600 mt-0.5 flex-shrink-0" />
-                <span>The divorce has taken place legally in accordance with Islamic jurisprudence and applicable laws.</span>
-              </div>
-              <div className="flex items-start gap-2">
-                <CheckCircle size={14} className="text-emerald-600 mt-0.5 flex-shrink-0" />
-                <span>Registration requested in accordance with Bengal Muhammadan Marriages & Divorces Registration Act 1876.</span>
-              </div>
-            </div>
-          </Card>
-        )}
       </div>
+      {application.divorceReason && (
+        <div className="mt-3 pt-3 border-t border-gold-200/50">
+          <p className="text-[10px] sm:text-xs text-gray-500 mb-1">Divorce Reason / Notes</p>
+          <p className="text-xs sm:text-sm text-gray-700 bg-white/70 p-2.5 rounded-lg border border-gold-100">
+            {application.divorceReason}
+          </p>
+        </div>
+      )}
+    </Card>
 
-      {/* Upload Document Modal */}
-      {showAddDocModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-          onClick={() => setShowAddDocModal(false)}
-        >
-          <div
-            className="relative bg-white rounded-xl shadow-2xl p-5 max-w-md w-full space-y-4"
-            onClick={(e) => e.stopPropagation()}
+        {/* Husband Personal Details */ }
+  <Card className="p-2.5 sm:p-4 lg:p-6">
+    <h3 className="font-semibold text-xs sm:text-sm lg:text-base text-gray-900 mb-1.5 sm:mb-3 lg:mb-4 flex items-center gap-2">
+      <User size={16} className="text-gold-600" />
+      Details of Husband [স্বামীর বিবরণ]
+    </h3>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-3 lg:gap-4 text-xs sm:text-sm">
+      <div>
+        <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Full Name</p>
+        <p className="font-medium text-gray-900">
+          {husband.firstName || '-'} {husband.lastName || ''}
+        </p>
+      </div>
+      <div>
+        <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Father's Name</p>
+        <p className="font-medium text-gray-900">{husband.fatherName || '-'}</p>
+      </div>
+      <div>
+        <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Date of Birth</p>
+        <p className="font-medium text-gray-900">
+          {husband.dateOfBirth ? safeFormatDate(husband.dateOfBirth, 'dd-MM-yyyy') : '-'}
+        </p>
+      </div>
+      <div>
+        <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Aadhaar Number</p>
+        <p className="font-medium text-gray-900">{formatAadhaar(husband.aadhaarNumber) || '-'}</p>
+      </div>
+      <div>
+        <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Mobile Number</p>
+        <p className="font-medium text-gray-900">{husband.mobileNumber || '-'}</p>
+      </div>
+      <div>
+        <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Voter EPIC No / Admit Card No</p>
+        <p className="font-medium text-gray-900 font-mono">{husband.voterOrRollNo || '-'}</p>
+      </div>
+    </div>
+  </Card>
+
+  {/* Husband Addresses */ }
+  <Card className="p-2.5 sm:p-4 lg:p-6">
+    <h3 className="font-semibold text-xs sm:text-sm lg:text-base text-gray-900 mb-1.5 sm:mb-3 lg:mb-4 flex items-center gap-2">
+      <MapPin size={16} className="text-gold-600" />
+      Husband Addresses
+    </h3>
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-4 lg:gap-6">
+      <div>
+        <p className="text-[11px] sm:text-sm font-medium text-gray-700 mb-1">Present Address</p>
+        <p className="text-[11px] sm:text-sm text-gray-600 break-words">{formatAddress(husbandCurrentAddress)}</p>
+      </div>
+      <div>
+        <p className="text-[11px] sm:text-sm font-medium text-gray-700 mb-1">Permanent Address</p>
+        <p className="text-[11px] sm:text-sm text-gray-600 break-words">{formatAddress(husbandAddress)}</p>
+      </div>
+    </div>
+  </Card>
+
+  {/* Wife Personal Details */ }
+  <Card className="p-2.5 sm:p-4 lg:p-6">
+    <h3 className="font-semibold text-xs sm:text-sm lg:text-base text-gray-900 mb-1.5 sm:mb-3 lg:mb-4 flex items-center gap-2">
+      <Users size={16} className="text-gold-600" />
+      Details of Wife [স্ত্রীর বিবরণ]
+    </h3>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-3 lg:gap-4 text-xs sm:text-sm">
+      <div>
+        <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Full Name</p>
+        <p className="font-medium text-gray-900">
+          {wife.firstName || '-'} {wife.lastName || ''}
+        </p>
+      </div>
+      <div>
+        <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Father's Name</p>
+        <p className="font-medium text-gray-900">{wife.fatherName || '-'}</p>
+      </div>
+      <div>
+        <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Date of Birth</p>
+        <p className="font-medium text-gray-900">
+          {wife.dateOfBirth ? safeFormatDate(wife.dateOfBirth, 'dd-MM-yyyy') : '-'}
+        </p>
+      </div>
+      <div>
+        <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Aadhaar Number</p>
+        <p className="font-medium text-gray-900">{formatAadhaar(wife.aadhaarNumber || wife.idNumber) || '-'}</p>
+      </div>
+      <div>
+        <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Mobile Number</p>
+        <p className="font-medium text-gray-900">{wife.mobileNumber || '-'}</p>
+      </div>
+      <div>
+        <p className="text-[10px] sm:text-xs text-gray-500 mb-0.5">Voter EPIC No / Admit Card No</p>
+        <p className="font-medium text-gray-900 font-mono">{wife.voterOrRollNo || '-'}</p>
+      </div>
+    </div>
+  </Card>
+
+  {/* Wife Addresses */ }
+  <Card className="p-2.5 sm:p-4 lg:p-6">
+    <h3 className="font-semibold text-xs sm:text-sm lg:text-base text-gray-900 mb-1.5 sm:mb-3 lg:mb-4 flex items-center gap-2">
+      <MapPin size={16} className="text-gold-600" />
+      Wife Addresses
+    </h3>
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-4 lg:gap-6">
+      <div>
+        <p className="text-[11px] sm:text-sm font-medium text-gray-700 mb-1">Present Address</p>
+        <p className="text-[11px] sm:text-sm text-gray-600 break-words">{formatAddress(wifeCurrentAddress)}</p>
+      </div>
+      <div>
+        <p className="text-[11px] sm:text-sm font-medium text-gray-700 mb-1">Permanent Address</p>
+        <p className="text-[11px] sm:text-sm text-gray-600 break-words">{formatAddress(wifeAddress)}</p>
+      </div>
+    </div>
+  </Card>
+
+  {/* Uploaded Documents with Full View & Update Capabilities */ }
+  <Card className="p-2.5 sm:p-4 lg:p-6">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 mb-3 border-b border-gray-200 gap-2">
+      <div>
+        <h3 className="font-semibold text-xs sm:text-sm lg:text-base text-gray-900">
+          Uploaded Documents
+        </h3>
+        <p className="text-[10px] sm:text-xs text-gray-500">
+          View or update any uploaded documents for this divorce application
+        </p>
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        className="text-xs self-start sm:self-auto"
+        onClick={() => {
+          setAddDocCategory('user');
+          setAddDocType('aadhaar');
+          setShowAddDocModal(true);
+        }}
+      >
+        <Plus size={14} className="mr-1" />
+        Upload Document
+      </Button>
+    </div>
+
+    <div className="space-y-4">
+      {/* Husband Docs */}
+      <div>
+        <div className="flex items-center justify-between mb-1.5">
+          <p className="text-xs sm:text-sm font-medium text-gray-800 flex items-center gap-1.5">
+            <User size={14} className="text-gold-600" />
+            Husband's Documents
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setAddDocCategory('user');
+              setAddDocType('aadhaar');
+              setShowAddDocModal(true);
+            }}
+            className="text-[11px] text-gold-700 hover:text-gold-800 font-medium flex items-center gap-1"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="font-semibold text-sm sm:text-base text-gray-900 flex items-center gap-2">
-                <Upload size={18} className="text-gold-600" />
-                Upload New Document
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowAddDocModal(false)}
-                className="text-gray-400 hover:text-gray-600 p-1"
+            <Plus size={12} /> Add
+          </button>
+        </div>
+
+        <div className="space-y-1.5">
+          {documents
+            .filter((d) => d.belongsTo === 'user')
+            .sort((a, b) => {
+              const order: Record<string, number> = { aadhaar: 1, tenth_certificate: 2, voter_id: 3, photo: 4 };
+              return (order[a.type] || 99) - (order[b.type] || 99);
+            })
+            .map((doc) => (
+              <div
+                key={doc.id}
+                className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 text-[11px] sm:text-sm text-gray-600 p-2 sm:p-3 rounded-lg bg-gray-50 border border-gray-100 min-w-0"
               >
-                <X size={18} />
-              </button>
-            </div>
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <FileText size={14} className="text-gold-600 flex-shrink-0" />
+                  <div className="flex-1 min-w-0 overflow-hidden">
+                    <p className="font-medium text-[11px] sm:text-sm text-gray-900 truncate">
+                      <span className="text-gray-500 font-normal">{getDocumentTypeLabel(doc.type)}:</span> {doc.name}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 flex-shrink-0">
+                  <Badge
+                    variant={doc.status === 'approved' ? 'success' : doc.status === 'rejected' ? 'error' : 'default'}
+                    className="!text-[9px] sm:!text-xs"
+                  >
+                    {doc.status}
+                  </Badge>
 
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Document Belongs To
-                </label>
-                <select
-                  value={addDocCategory}
-                  onChange={(e) => setAddDocCategory(e.target.value as any)}
-                  className="w-full px-3 py-2 text-xs sm:text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold-500"
-                >
-                  <option value="user">Husband</option>
-                  <option value="partner">Wife</option>
-                  <option value="joint">Joint / Marriage Document</option>
-                </select>
+                  {/* View Button */}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="!p-1 sm:!px-2 sm:!py-1 !text-[10px] sm:!text-xs"
+                    onClick={async () => {
+                      setPreviewDocument(doc);
+                      setIsLoadingPreview(true);
+                      setPreviewUrl(null);
+                      try {
+                        const signedUrl = await documentService.getDivorceSignedUrl(doc.id);
+                        setPreviewUrl(signedUrl);
+                      } catch (error: any) {
+                        setPreviewUrl(doc.url);
+                      } finally {
+                        setIsLoadingPreview(false);
+                      }
+                    }}
+                    title="View Document"
+                  >
+                    <Eye size={12} className="sm:mr-1" />
+                    <span className="hidden sm:inline">View</span>
+                  </Button>
+
+                  {/* Update / Re-upload Button */}
+                  <label className="cursor-pointer">
+                    <span className="inline-flex items-center px-2 py-1 text-[10px] sm:text-xs font-medium text-gold-700 bg-gold-50 hover:bg-gold-100 rounded border border-gold-200 transition-colors">
+                      {reuploadingDoc === doc.id ? (
+                        <Loader2 size={12} className="animate-spin sm:mr-1" />
+                      ) : (
+                        <Upload size={12} className="sm:mr-1" />
+                      )}
+                      <span className="hidden sm:inline">Update</span>
+                    </span>
+                    <input
+                      type="file"
+                      className="hidden"
+                      accept={doc.type === 'photo' ? 'image/*' : 'image/*,.pdf'}
+                      disabled={reuploadingDoc === doc.id}
+                      onChange={(e) => handleReuploadFileSelect(doc.id, e)}
+                    />
+                  </label>
+                </div>
               </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Document Type
-                </label>
-                <select
-                  value={addDocType}
-                  onChange={(e) => setAddDocType(e.target.value as any)}
-                  className="w-full px-3 py-2 text-xs sm:text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold-500"
-                >
-                  {addDocCategory === 'joint' ? (
-                    <>
-                      <option value="photo">Couple / Joint Photo</option>
-                      <option value="certificate">Marriage / Kabin Certificate</option>
-                      <option value="other">Other Document</option>
-                    </>
-                  ) : (
-                    <>
-                      <option value="aadhaar">Aadhaar Card</option>
-                      <option value="tenth_certificate">Madhyamik Admit Card / Age Proof</option>
-                      <option value="voter_id">Voter ID</option>
-                      <option value="photo">Passport Photograph</option>
-                      <option value="other">Other Document</option>
-                    </>
-                  )}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Select File
-                </label>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept={addDocType === 'photo' ? 'image/*' : 'image/*,.pdf'}
-                  className="block w-full text-xs text-gray-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-medium file:bg-gold-50 file:text-gold-700 hover:file:bg-gold-100"
-                  onChange={handleNewFileSelect}
-                />
-                <p className="text-[10px] text-gray-400 mt-1">
-                  Supported formats: JPEG, PNG, PDF (up to 5MB)
-                </p>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+            ))}
+          {documents.filter((d) => d.belongsTo === 'user').length === 0 && (
+            <div className="p-3 bg-gray-50 rounded-lg border border-dashed border-gray-200 text-center">
+              <p className="text-[11px] sm:text-sm text-gray-400 italic mb-1.5">No documents uploaded for husband</p>
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                onClick={() => setShowAddDocModal(false)}
-                disabled={isUploadingNew}
+                className="!text-[10px] sm:!text-xs"
+                onClick={() => {
+                  setAddDocCategory('user');
+                  setAddDocType('aadhaar');
+                  setShowAddDocModal(true);
+                }}
               >
-                Cancel
+                <Upload size={12} className="mr-1" /> Upload Husband Document
               </Button>
             </div>
-          </div>
+          )}
         </div>
-      )}
+      </div>
 
-      {/* Image Crop Modal */}
-      {cropModalOpen && pendingCropFile && (
-        <ImageCropModal
-          isOpen={cropModalOpen}
-          imageFile={pendingCropFile.file}
-          onCropComplete={handleCropComplete}
-          onCancel={() => {
-            setPendingCropFile(null);
-            setCropModalOpen(false);
-          }}
-          onSkip={handleCropSkip}
-          aspectRatio={
-            pendingCropFile.documentId
-              ? (documents.find((d) => d.id === pendingCropFile.documentId)?.belongsTo === 'joint' ? 1.5 : 1)
-              : (pendingCropFile.belongsTo === 'joint' ? 1.5 : 1)
-          }
-        />
-      )}
-
-      {/* Document Preview Modal */}
-      {previewDocument && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
-          onClick={() => {
-            setPreviewDocument(null);
-            setPreviewUrl(null);
-          }}
-        >
-          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" />
-          <div
-            className="relative z-10 w-full max-w-4xl my-auto bg-white rounded-xl shadow-2xl overflow-hidden max-h-[95vh] flex flex-col"
-            onClick={(e) => e.stopPropagation()}
+      {/* Wife Docs */}
+      <div>
+        <div className="flex items-center justify-between mb-1.5">
+          <p className="text-xs sm:text-sm font-medium text-gray-800 flex items-center gap-1.5">
+            <User size={14} className="text-rose-600" />
+            Wife's Documents
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setAddDocCategory('partner');
+              setAddDocType('aadhaar');
+              setShowAddDocModal(true);
+            }}
+            className="text-[11px] text-gold-700 hover:text-gold-800 font-medium flex items-center gap-1"
           >
-            <div className="flex items-center justify-between p-3 sm:p-4 border-b border-gray-200 bg-gray-50 flex-shrink-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <FileText size={18} className="text-gold-600 flex-shrink-0" />
-                <h3 className="font-semibold text-sm sm:text-base text-gray-900 truncate">
-                  {getDocumentTypeLabel(previewDocument.type)} - {previewDocument.name}
-                </h3>
-              </div>
-              <div className="flex items-center gap-2">
-                {previewUrl && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="!p-1.5 sm:!px-3 sm:!py-1.5 text-xs"
-                    onClick={async () => {
-                      await downloadFileFromUrl(previewUrl, previewDocument.name);
-                    }}
-                  >
-                    <Download size={14} className="sm:mr-1.5" />
-                    <span className="hidden sm:inline">Download</span>
-                  </Button>
-                )}
-                <button
-                  onClick={() => {
-                    setPreviewDocument(null);
-                    setPreviewUrl(null);
-                  }}
-                  className="p-1.5 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-200 transition-colors"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
-            <div className="p-3 sm:p-6 overflow-y-auto flex-1 flex items-center justify-center bg-gray-100">
-              {isLoadingPreview ? (
-                <div className="py-12 text-center text-gray-500">
-                  <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-gold-600 mx-auto mb-2"></div>
-                  Loading preview...
+            <Plus size={12} /> Add
+          </button>
+        </div>
+
+        <div className="space-y-1.5">
+          {documents
+            .filter((d) => d.belongsTo === 'partner')
+            .sort((a, b) => {
+              const order: Record<string, number> = { aadhaar: 1, tenth_certificate: 2, voter_id: 3, photo: 4 };
+              return (order[a.type] || 99) - (order[b.type] || 99);
+            })
+            .map((doc) => (
+              <div
+                key={doc.id}
+                className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 text-[11px] sm:text-sm text-gray-600 p-2 sm:p-3 rounded-lg bg-gray-50 border border-gray-100 min-w-0"
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <FileText size={14} className="text-gold-600 flex-shrink-0" />
+                  <div className="flex-1 min-w-0 overflow-hidden">
+                    <p className="font-medium text-[11px] sm:text-sm text-gray-900 truncate">
+                      <span className="text-gray-500 font-normal">{getDocumentTypeLabel(doc.type)}:</span> {doc.name}
+                    </p>
+                  </div>
                 </div>
-              ) : previewUrl ? (
-                isImage(previewDocument.mimeType) ? (
-                  <img
-                    src={previewUrl}
-                    alt={previewDocument.name}
-                    className="max-w-full max-h-[70vh] object-contain rounded shadow"
-                  />
-                ) : isPDF(previewDocument.mimeType) ? (
-                  <iframe
-                    src={previewUrl}
-                    className="w-full h-[70vh] rounded border border-gray-300"
-                    title={previewDocument.name}
-                  />
-                ) : (
-                  <img
-                    src={previewUrl}
-                    alt={previewDocument.name}
-                    className="max-w-full max-h-[70vh] object-contain rounded shadow"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).style.display = 'none';
+                <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 flex-shrink-0">
+                  <Badge
+                    variant={doc.status === 'approved' ? 'success' : doc.status === 'rejected' ? 'error' : 'default'}
+                    className="!text-[9px] sm:!text-xs"
+                  >
+                    {doc.status}
+                  </Badge>
+
+                  {/* View Button */}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="!p-1 sm:!px-2 sm:!py-1 !text-[10px] sm:!text-xs"
+                    onClick={async () => {
+                      setPreviewDocument(doc);
+                      setIsLoadingPreview(true);
+                      setPreviewUrl(null);
+                      try {
+                        const signedUrl = await documentService.getDivorceSignedUrl(doc.id);
+                        setPreviewUrl(signedUrl);
+                      } catch (error: any) {
+                        setPreviewUrl(doc.url);
+                      } finally {
+                        setIsLoadingPreview(false);
+                      }
                     }}
-                  />
-                )
-              ) : (
-                <p className="text-gray-500">Failed to load preview</p>
-              )}
+                    title="View Document"
+                  >
+                    <Eye size={12} className="sm:mr-1" />
+                    <span className="hidden sm:inline">View</span>
+                  </Button>
+
+                  {/* Update / Re-upload Button */}
+                  <label className="cursor-pointer">
+                    <span className="inline-flex items-center px-2 py-1 text-[10px] sm:text-xs font-medium text-gold-700 bg-gold-50 hover:bg-gold-100 rounded border border-gold-200 transition-colors">
+                      {reuploadingDoc === doc.id ? (
+                        <Loader2 size={12} className="animate-spin sm:mr-1" />
+                      ) : (
+                        <Upload size={12} className="sm:mr-1" />
+                      )}
+                      <span className="hidden sm:inline">Update</span>
+                    </span>
+                    <input
+                      type="file"
+                      className="hidden"
+                      accept={doc.type === 'photo' ? 'image/*' : 'image/*,.pdf'}
+                      disabled={reuploadingDoc === doc.id}
+                      onChange={(e) => handleReuploadFileSelect(doc.id, e)}
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+          {documents.filter((d) => d.belongsTo === 'partner').length === 0 && (
+            <div className="p-3 bg-gray-50 rounded-lg border border-dashed border-gray-200 text-center">
+              <p className="text-[11px] sm:text-sm text-gray-400 italic mb-1.5">No documents uploaded for wife</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="!text-[10px] sm:!text-xs"
+                onClick={() => {
+                  setAddDocCategory('partner');
+                  setAddDocType('aadhaar');
+                  setShowAddDocModal(true);
+                }}
+              >
+                <Upload size={12} className="mr-1" /> Upload Wife Document
+              </Button>
             </div>
+          )}
+        </div>
+      </div>
+
+      {/* Joint Docs */}
+      <div>
+        <div className="flex items-center justify-between mb-1.5">
+          <p className="text-xs sm:text-sm font-medium text-gray-800 flex items-center gap-1.5">
+            <Users size={14} className="text-gold-600" />
+            Joint / Marriage Documents
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setAddDocCategory('joint');
+              setAddDocType('photo');
+              setShowAddDocModal(true);
+            }}
+            className="text-[11px] text-gold-700 hover:text-gold-800 font-medium flex items-center gap-1"
+          >
+            <Plus size={12} /> Add
+          </button>
+        </div>
+
+        <div className="space-y-1.5">
+          {documents
+            .filter((d) => d.belongsTo === 'joint')
+            .map((doc) => (
+              <div
+                key={doc.id}
+                className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 text-[11px] sm:text-sm text-gray-600 p-2 sm:p-3 rounded-lg bg-gray-50 border border-gray-100 min-w-0"
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <FileText size={14} className="text-gold-600 flex-shrink-0" />
+                  <div className="flex-1 min-w-0 overflow-hidden">
+                    <p className="font-medium text-[11px] sm:text-sm text-gray-900 truncate">
+                      <span className="text-gray-500 font-normal">{getDocumentTypeLabel(doc.type)}:</span> {doc.name}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 flex-shrink-0">
+                  <Badge
+                    variant={doc.status === 'approved' ? 'success' : doc.status === 'rejected' ? 'error' : 'default'}
+                    className="!text-[9px] sm:!text-xs"
+                  >
+                    {doc.status}
+                  </Badge>
+
+                  {/* View Button */}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="!p-1 sm:!px-2 sm:!py-1 !text-[10px] sm:!text-xs"
+                    onClick={async () => {
+                      setPreviewDocument(doc);
+                      setIsLoadingPreview(true);
+                      setPreviewUrl(null);
+                      try {
+                        const signedUrl = await documentService.getDivorceSignedUrl(doc.id);
+                        setPreviewUrl(signedUrl);
+                      } catch (error: any) {
+                        setPreviewUrl(doc.url);
+                      } finally {
+                        setIsLoadingPreview(false);
+                      }
+                    }}
+                    title="View Document"
+                  >
+                    <Eye size={12} className="sm:mr-1" />
+                    <span className="hidden sm:inline">View</span>
+                  </Button>
+
+                  {/* Update / Re-upload Button */}
+                  <label className="cursor-pointer">
+                    <span className="inline-flex items-center px-2 py-1 text-[10px] sm:text-xs font-medium text-gold-700 bg-gold-50 hover:bg-gold-100 rounded border border-gold-200 transition-colors">
+                      {reuploadingDoc === doc.id ? (
+                        <Loader2 size={12} className="animate-spin sm:mr-1" />
+                      ) : (
+                        <Upload size={12} className="sm:mr-1" />
+                      )}
+                      <span className="hidden sm:inline">Update</span>
+                    </span>
+                    <input
+                      type="file"
+                      className="hidden"
+                      accept={doc.type === 'photo' ? 'image/*' : 'image/*,.pdf'}
+                      disabled={reuploadingDoc === doc.id}
+                      onChange={(e) => handleReuploadFileSelect(doc.id, e)}
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+          {documents.filter((d) => d.belongsTo === 'joint').length === 0 && (
+            <div className="p-3 bg-gray-50 rounded-lg border border-dashed border-gray-200 text-center">
+              <p className="text-[11px] sm:text-sm text-gray-400 italic mb-1.5">No joint documents / photograph uploaded</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="!text-[10px] sm:!text-xs"
+                onClick={() => {
+                  setAddDocCategory('joint');
+                  setAddDocType('photo');
+                  setShowAddDocModal(true);
+                }}
+              >
+                <Upload size={12} className="mr-1" /> Upload Joint Photo / Marriage Doc
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  </Card>
+
+  {/* Declarations */ }
+  {
+    declarations && (
+      <Card className="p-3 sm:p-4 lg:p-6">
+        <h3 className="font-semibold text-xs sm:text-sm lg:text-base text-gray-900 mb-2 sm:mb-3">Declarations</h3>
+        <div className="space-y-2 text-xs sm:text-sm text-gray-700">
+          <div className="flex items-start gap-2">
+            <CheckCircle size={14} className="text-emerald-600 mt-0.5 flex-shrink-0" />
+            <span>All information provided in this divorce application is true and correct to the best of knowledge.</span>
+          </div>
+          <div className="flex items-start gap-2">
+            <CheckCircle size={14} className="text-emerald-600 mt-0.5 flex-shrink-0" />
+            <span>The divorce has taken place legally in accordance with Islamic jurisprudence and applicable laws.</span>
+          </div>
+          <div className="flex items-start gap-2">
+            <CheckCircle size={14} className="text-emerald-600 mt-0.5 flex-shrink-0" />
+            <span>Registration requested in accordance with Bengal Muhammadan Marriages & Divorces Registration Act 1876.</span>
           </div>
         </div>
-      )}
+      </Card>
+    )
+  }
+      </div >
+
+  {/* Upload Document Modal */ }
+{
+  showAddDocModal && (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+      onClick={() => setShowAddDocModal(false)}
+    >
+      <div
+        className="relative bg-white rounded-xl shadow-2xl p-5 max-w-md w-full space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+          <h3 className="font-semibold text-sm sm:text-base text-gray-900 flex items-center gap-2">
+            <Upload size={18} className="text-gold-600" />
+            Upload New Document
+          </h3>
+          <button
+            type="button"
+            onClick={() => setShowAddDocModal(false)}
+            className="text-gray-400 hover:text-gray-600 p-1"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">
+              Document Belongs To
+            </label>
+            <select
+              value={addDocCategory}
+              onChange={(e) => setAddDocCategory(e.target.value as any)}
+              className="w-full px-3 py-2 text-xs sm:text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold-500"
+            >
+              <option value="user">Husband</option>
+              <option value="partner">Wife</option>
+              <option value="joint">Joint / Marriage Document</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">
+              Document Type
+            </label>
+            <select
+              value={addDocType}
+              onChange={(e) => setAddDocType(e.target.value as any)}
+              className="w-full px-3 py-2 text-xs sm:text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-gold-500"
+            >
+              {addDocCategory === 'joint' ? (
+                <>
+                  <option value="photo">Couple / Joint Photo</option>
+                  <option value="certificate">Marriage / Kabin Certificate</option>
+                  <option value="other">Other Document</option>
+                </>
+              ) : (
+                <>
+                  <option value="aadhaar">Aadhaar Card</option>
+                  <option value="tenth_certificate">Madhyamik Admit Card / Age Proof</option>
+                  <option value="voter_id">Voter ID</option>
+                  <option value="photo">Passport Photograph</option>
+                  <option value="other">Other Document</option>
+                </>
+              )}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">
+              Select File
+            </label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={addDocType === 'photo' ? 'image/*' : 'image/*,.pdf'}
+              className="block w-full text-xs text-gray-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-medium file:bg-gold-50 file:text-gold-700 hover:file:bg-gold-100"
+              onChange={handleNewFileSelect}
+            />
+            <p className="text-[10px] text-gray-400 mt-1">
+              Supported formats: JPEG, PNG, PDF (up to 5MB)
+            </p>
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowAddDocModal(false)}
+            disabled={isUploadingNew}
+          >
+            Cancel
+          </Button>
+        </div>
+      </div>
     </div>
+  )
+}
+
+{/* Image Crop Modal */ }
+{
+  cropModalOpen && pendingCropFile && (
+    <ImageCropModal
+      isOpen={cropModalOpen}
+      imageFile={pendingCropFile.file}
+      onCropComplete={handleCropComplete}
+      onCancel={() => {
+        setPendingCropFile(null);
+        setCropModalOpen(false);
+      }}
+      onSkip={handleCropSkip}
+      aspectRatio={
+        pendingCropFile.documentId
+          ? (documents.find((d) => d.id === pendingCropFile.documentId)?.belongsTo === 'joint' ? 1.5 : 1)
+          : (pendingCropFile.belongsTo === 'joint' ? 1.5 : 1)
+      }
+    />
+  )
+}
+
+{/* Document Preview Modal */ }
+{
+  previewDocument && (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      onClick={() => {
+        setPreviewDocument(null);
+        setPreviewUrl(null);
+      }}
+    >
+      <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" />
+      <div
+        className="relative z-10 w-full max-w-4xl my-auto bg-white rounded-xl shadow-2xl overflow-hidden max-h-[95vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between p-3 sm:p-4 border-b border-gray-200 bg-gray-50 flex-shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <FileText size={18} className="text-gold-600 flex-shrink-0" />
+            <h3 className="font-semibold text-sm sm:text-base text-gray-900 truncate">
+              {getDocumentTypeLabel(previewDocument.type)} - {previewDocument.name}
+            </h3>
+          </div>
+          <div className="flex items-center gap-2">
+            {previewUrl && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="!p-1.5 sm:!px-3 sm:!py-1.5 text-xs"
+                onClick={async () => {
+                  await downloadFileFromUrl(previewUrl, previewDocument.name);
+                }}
+              >
+                <Download size={14} className="sm:mr-1.5" />
+                <span className="hidden sm:inline">Download</span>
+              </Button>
+            )}
+            <button
+              onClick={() => {
+                setPreviewDocument(null);
+                setPreviewUrl(null);
+              }}
+              className="p-1.5 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-200 transition-colors"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+        <div className="p-3 sm:p-6 overflow-y-auto flex-1 flex items-center justify-center bg-gray-100">
+          {isLoadingPreview ? (
+            <div className="py-12 text-center text-gray-500">
+              <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-gold-600 mx-auto mb-2"></div>
+              Loading preview...
+            </div>
+          ) : previewUrl ? (
+            isImage(previewDocument.mimeType) ? (
+              <img
+                src={previewUrl}
+                alt={previewDocument.name}
+                className="max-w-full max-h-[70vh] object-contain rounded shadow"
+              />
+            ) : isPDF(previewDocument.mimeType) ? (
+              <iframe
+                src={previewUrl}
+                className="w-full h-[70vh] rounded border border-gray-300"
+                title={previewDocument.name}
+              />
+            ) : (
+              <img
+                src={previewUrl}
+                alt={previewDocument.name}
+                className="max-w-full max-h-[70vh] object-contain rounded shadow"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).style.display = 'none';
+                }}
+              />
+            )
+          ) : (
+            <p className="text-gray-500">Failed to load preview</p>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+    </div >
   );
 };
 

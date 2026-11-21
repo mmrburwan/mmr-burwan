@@ -1584,7 +1584,8 @@ export const adminService = {
     registrationDate: string,
     registrarName: string,
     certificateDetails: CertificateDetails,
-    talaqDates?: { talaqDate1?: string; talaqDate2?: string; talaqDate3?: string }
+    talaqDates?: { talaqDate1?: string; talaqDate2?: string; talaqDate3?: string },
+    divorceDate?: string
   ): Promise<DivorceApplication> {
     const updatePayload: any = {
       verified: true,
@@ -1599,230 +1600,232 @@ export const adminService = {
       },
     };
 
-    if (talaqDates?.talaqDate3 || talaqDates?.talaqDate1) {
-      updatePayload.divorce_date = talaqDates.talaqDate3 || talaqDates.talaqDate1;
-    }
+      if (divorceDate) {
+        updatePayload.divorce_date = divorceDate;
+      } else if (talaqDates?.talaqDate3 || talaqDates?.talaqDate1) {
+        updatePayload.divorce_date = talaqDates.talaqDate3 || talaqDates.talaqDate1;
+      }
 
-    if (talaqDates) {
-      const { data: existingApp } = await supabase
+      if (talaqDates) {
+        const { data: existingApp } = await supabase
+          .from('divorce_applications')
+          .select('declarations')
+          .eq('id', applicationId)
+          .single();
+
+        updatePayload.declarations = {
+          ...(existingApp?.declarations || {}),
+          talaqDate1: talaqDates.talaqDate1,
+          talaqDate2: talaqDates.talaqDate2,
+          talaqDate3: talaqDates.talaqDate3,
+        };
+      }
+
+      const { error } = await supabase
         .from('divorce_applications')
-        .select('declarations')
+        .update(updatePayload)
+        .eq('id', applicationId);
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      const { data, error: fetchError } = await supabase
+        .from('divorce_applications')
+        .select(`
+        *,
+        documents:divorce_documents (*)
+      `)
         .eq('id', applicationId)
         .single();
 
-      updatePayload.declarations = {
-        ...(existingApp?.declarations || {}),
-        talaqDate1: talaqDates.talaqDate1,
-        talaqDate2: talaqDates.talaqDate2,
-        talaqDate3: talaqDates.talaqDate3,
-      };
-    }
+      if (fetchError || !data) {
+        throw new Error(fetchError?.message || 'Failed to fetch updated divorce application');
+      }
 
-    const { error } = await supabase
-      .from('divorce_applications')
-      .update(updatePayload)
-      .eq('id', applicationId);
+      const userDetails = data.user_details as any;
+      const partnerDetails = data.partner_form as any;
+      const husbandName = userDetails?.firstName && userDetails?.lastName
+        ? `${userDetails.firstName} ${userDetails.lastName}`.trim()
+        : userDetails?.firstName || 'Husband';
 
-    if (error) {
-      throw new Error(error.message);
-    }
+      const wifeName = partnerDetails?.firstName && partnerDetails?.lastName
+        ? `${partnerDetails.firstName} ${partnerDetails.lastName}`.trim()
+        : partnerDetails?.firstName || 'Wife';
 
-    const { data, error: fetchError } = await supabase
-      .from('divorce_applications')
-      .select(`
-        *,
-        documents:divorce_documents (*)
-      `)
-      .eq('id', applicationId)
-      .single();
-
-    if (fetchError || !data) {
-      throw new Error(fetchError?.message || 'Failed to fetch updated divorce application');
-    }
-
-    const userDetails = data.user_details as any;
-    const partnerDetails = data.partner_form as any;
-    const husbandName = userDetails?.firstName && userDetails?.lastName
-      ? `${userDetails.firstName} ${userDetails.lastName}`.trim()
-      : userDetails?.firstName || 'Husband';
-
-    const wifeName = partnerDetails?.firstName && partnerDetails?.lastName
-      ? `${partnerDetails.firstName} ${partnerDetails.lastName}`.trim()
-      : partnerDetails?.firstName || 'Wife';
-
-    try {
-      await notificationService.createNotification({
-        userId: data.user_id,
-        type: 'divorce_verified',
-        title: 'Divorce Registration Application Verified',
-        message: `Dear ${husbandName}, your divorce registration application has been verified successfully. Certificate Number: ${certificateNumber}.`,
-      });
-    } catch (notifErr) {
-      console.error('Failed to create divorce verification notification:', notifErr);
-    }
-
-    await auditService.createLog({
-      actorId,
-      actorName,
-      actorRole: 'admin',
-      action: 'divorce_application_verified',
-      resourceType: 'divorce_application',
-      resourceId: applicationId,
-      details: { certificateNumber, registrationDate },
-    });
-
-    try {
-      const existingCert = await divorceCertificateService.getDivorceCertificateByApplicationId(applicationId);
-      if (existingCert) {
-        await divorceCertificateService.updateDivorceCertificate(existingCert.id, {
-          certificateNumber,
-          registrationDate,
-          husbandName,
-          wifeName,
+      try {
+        await notificationService.createNotification({
+          userId: data.user_id,
+          type: 'divorce_verified',
+          title: 'Divorce Registration Application Verified',
+          message: `Dear ${husbandName}, your divorce registration application has been verified successfully. Certificate Number: ${certificateNumber}.`,
         });
-      } else {
-        await divorceCertificateService.issueDivorceCertificate(
-          data.user_id,
-          applicationId,
-          certificateNumber,
-          registrationDate,
-          husbandName,
-          wifeName,
-          false
-        );
+      } catch (notifErr) {
+        console.error('Failed to create divorce verification notification:', notifErr);
       }
-    } catch (certErr: any) {
-      console.error('Failed to issue divorce certificate record during verification:', certErr);
-      await supabase
-        .from('divorce_applications')
-        .update({
-          verified: false,
-          verified_at: null,
-          verified_by: null,
-          certificate_number: null,
-          registration_date: null,
-        })
-        .eq('id', applicationId);
-
-      throw new Error(`Divorce certificate creation failed: ${certErr.message || 'Unknown error'}`);
-    }
-
-    return divorceApplicationService.mapDivorceApplication(data);
-  },
-
-  async unverifyDivorceApplication(applicationId: string, actorId: string, actorName: string): Promise<DivorceApplication> {
-    try {
-      const existingCert = await divorceCertificateService.getDivorceCertificateByApplicationId(applicationId);
-      if (existingCert) {
-        await supabase
-          .from('divorce_certificates')
-          .delete()
-          .eq('id', existingCert.id);
-      }
-    } catch (certDeleteError) {
-      console.error('Error cleaning up divorce certificate during unverify:', certDeleteError);
-    }
-
-    const { data, error } = await supabase
-      .from('divorce_applications')
-      .update({
-        verified: false,
-        verified_at: null,
-        verified_by: null,
-      })
-      .eq('id', applicationId)
-      .select(`
-        *,
-        documents:divorce_documents (*)
-      `)
-      .single();
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    await auditService.createLog({
-      actorId,
-      actorName,
-      actorRole: 'admin',
-      action: 'divorce_application_unverified',
-      resourceType: 'divorce_application',
-      resourceId: applicationId,
-    });
-
-    return divorceApplicationService.mapDivorceApplication(data);
-  },
-
-  async updateDivorceApplicationComment(applicationId: string, comment: string, actorId: string, actorName: string): Promise<DivorceApplication> {
-    const { data, error } = await supabase
-      .from('divorce_applications')
-      .update({ admin_comment: comment, last_updated: new Date().toISOString() })
-      .eq('id', applicationId)
-      .select(`
-        *,
-        documents:divorce_documents (*)
-      `)
-      .single();
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    await auditService.createLog({
-      actorId,
-      actorName,
-      actorRole: 'admin',
-      action: 'divorce_application_comment_updated',
-      resourceType: 'divorce_application',
-      resourceId: applicationId,
-      details: { comment },
-    });
-
-    return divorceApplicationService.mapDivorceApplication(data);
-  },
-
-  async deleteDivorceApplication(applicationId: string, actorId: string, actorName: string): Promise<void> {
-    try {
-      const { data: appData } = await supabase
-        .from('divorce_applications')
-        .select('user_id, is_proxy_application')
-        .eq('id', applicationId)
-        .maybeSingle();
-
-      if (appData?.is_proxy_application && appData?.user_id) {
-        try {
-          await supabase.functions.invoke('delete-application', {
-            body: {
-              applicationId: applicationId,
-              userId: appData.user_id,
-              actorId: actorId,
-              actorName: actorName,
-              actorRole: 'admin',
-            },
-          });
-        } catch (fnErr) {
-          console.warn('Edge function delete-application failed:', fnErr);
-        }
-      }
-
-      await supabase.from('divorce_documents').delete().eq('divorce_application_id', applicationId);
-      await supabase.from('divorce_certificates').delete().eq('divorce_application_id', applicationId);
-      const { error } = await supabase.from('divorce_applications').delete().eq('id', applicationId);
-      if (error) throw new Error(error.message);
 
       await auditService.createLog({
         actorId,
         actorName,
         actorRole: 'admin',
-        action: 'divorce_application_deleted',
+        action: 'divorce_application_verified',
+        resourceType: 'divorce_application',
+        resourceId: applicationId,
+        details: { certificateNumber, registrationDate },
+      });
+
+      try {
+        const existingCert = await divorceCertificateService.getDivorceCertificateByApplicationId(applicationId);
+        if (existingCert) {
+          await divorceCertificateService.updateDivorceCertificate(existingCert.id, {
+            certificateNumber,
+            registrationDate,
+            husbandName,
+            wifeName,
+          });
+        } else {
+          await divorceCertificateService.issueDivorceCertificate(
+            data.user_id,
+            applicationId,
+            certificateNumber,
+            registrationDate,
+            husbandName,
+            wifeName,
+            false
+          );
+        }
+      } catch (certErr: any) {
+        console.error('Failed to issue divorce certificate record during verification:', certErr);
+        await supabase
+          .from('divorce_applications')
+          .update({
+            verified: false,
+            verified_at: null,
+            verified_by: null,
+            certificate_number: null,
+            registration_date: null,
+          })
+          .eq('id', applicationId);
+
+        throw new Error(`Divorce certificate creation failed: ${certErr.message || 'Unknown error'}`);
+      }
+
+      return divorceApplicationService.mapDivorceApplication(data);
+    },
+
+  async unverifyDivorceApplication(applicationId: string, actorId: string, actorName: string): Promise < DivorceApplication > {
+      try {
+        const existingCert = await divorceCertificateService.getDivorceCertificateByApplicationId(applicationId);
+        if(existingCert) {
+          await supabase
+            .from('divorce_certificates')
+            .delete()
+            .eq('id', existingCert.id);
+        }
+      } catch(certDeleteError) {
+        console.error('Error cleaning up divorce certificate during unverify:', certDeleteError);
+      }
+
+    const { data, error } = await supabase
+        .from('divorce_applications')
+        .update({
+          verified: false,
+          verified_at: null,
+          verified_by: null,
+        })
+        .eq('id', applicationId)
+        .select(`
+        *,
+        documents:divorce_documents (*)
+      `)
+        .single();
+
+      if(error) {
+        throw new Error(error.message);
+      }
+
+    await auditService.createLog({
+        actorId,
+        actorName,
+        actorRole: 'admin',
+        action: 'divorce_application_unverified',
         resourceType: 'divorce_application',
         resourceId: applicationId,
       });
-    } catch (err: any) {
-      console.error('Error deleting divorce application:', err);
-      throw err;
+
+      return divorceApplicationService.mapDivorceApplication(data);
+    },
+
+      async updateDivorceApplicationComment(applicationId: string, comment: string, actorId: string, actorName: string): Promise < DivorceApplication > {
+        const { data, error } = await supabase
+          .from('divorce_applications')
+          .update({ admin_comment: comment, last_updated: new Date().toISOString() })
+          .eq('id', applicationId)
+          .select(`
+        *,
+        documents:divorce_documents (*)
+      `)
+          .single();
+
+        if(error) {
+          throw new Error(error.message);
+        }
+
+    await auditService.createLog({
+          actorId,
+          actorName,
+          actorRole: 'admin',
+          action: 'divorce_application_comment_updated',
+          resourceType: 'divorce_application',
+          resourceId: applicationId,
+          details: { comment },
+        });
+
+        return divorceApplicationService.mapDivorceApplication(data);
+      },
+
+        async deleteDivorceApplication(applicationId: string, actorId: string, actorName: string): Promise < void> {
+          try {
+            const { data: appData } = await supabase
+              .from('divorce_applications')
+              .select('user_id, is_proxy_application')
+              .eq('id', applicationId)
+              .maybeSingle();
+
+            if(appData?.is_proxy_application && appData?.user_id) {
+      try {
+        await supabase.functions.invoke('delete-application', {
+          body: {
+            applicationId: applicationId,
+            userId: appData.user_id,
+            actorId: actorId,
+            actorName: actorName,
+            actorRole: 'admin',
+          },
+        });
+      } catch (fnErr) {
+        console.warn('Edge function delete-application failed:', fnErr);
+      }
     }
-  },
+
+    await supabase.from('divorce_documents').delete().eq('divorce_application_id', applicationId);
+    await supabase.from('divorce_certificates').delete().eq('divorce_application_id', applicationId);
+    const { error } = await supabase.from('divorce_applications').delete().eq('id', applicationId);
+    if (error) throw new Error(error.message);
+
+    await auditService.createLog({
+      actorId,
+      actorName,
+      actorRole: 'admin',
+      action: 'divorce_application_deleted',
+      resourceType: 'divorce_application',
+      resourceId: applicationId,
+    });
+  } catch(err: any) {
+    console.error('Error deleting divorce application:', err);
+    throw err;
+  }
+},
 
   async approveDivorceDocument(documentId: string, actorId: string, actorName: string): Promise<void> {
     await documentService.approveDivorceDocument(documentId);
@@ -1837,87 +1840,87 @@ export const adminService = {
     });
   },
 
-  async rejectDivorceDocument(
-    documentId: string,
-    reason: string,
-    actorId: string,
-    actorName: string,
-    sendEmail: boolean = false,
-    userEmail?: string
-  ): Promise<void> {
-    const { data: documentData, error: docError } = await supabase
-      .from('divorce_documents')
-      .select('*, divorce_applications!inner(user_id, user_details)')
-      .eq('id', documentId)
-      .single();
+    async rejectDivorceDocument(
+      documentId: string,
+      reason: string,
+      actorId: string,
+      actorName: string,
+      sendEmail: boolean = false,
+      userEmail ?: string
+    ): Promise < void> {
+      const { data: documentData, error: docError } = await supabase
+        .from('divorce_documents')
+        .select('*, divorce_applications!inner(user_id, user_details)')
+        .eq('id', documentId)
+        .single();
 
-    if (docError || !documentData) {
-      throw new Error('Divorce document not found');
-    }
+      if(docError || !documentData) {
+  throw new Error('Divorce document not found');
+}
 
-    const application = documentData.divorce_applications as any;
-    const userId = application.user_id;
+const application = documentData.divorce_applications as any;
+const userId = application.user_id;
 
-    await documentService.rejectDivorceDocument(documentId);
+await documentService.rejectDivorceDocument(documentId);
 
-    const getDocumentTypeLabel = (type: string): string => {
-      const labels: Record<string, string> = {
-        aadhaar: 'Aadhaar Card',
-        tenth_certificate: 'Madhyamik Admit Card',
-        voter_id: 'Voter ID',
-        id: 'ID Document',
-        photo: 'Photo',
-        certificate: 'Certificate',
-        other: 'Other',
-      };
-      return labels[type] || type;
-    };
+const getDocumentTypeLabel = (type: string): string => {
+  const labels: Record<string, string> = {
+    aadhaar: 'Aadhaar Card',
+    tenth_certificate: 'Madhyamik Admit Card',
+    voter_id: 'Voter ID',
+    id: 'ID Document',
+    photo: 'Photo',
+    certificate: 'Certificate',
+    other: 'Other',
+  };
+  return labels[type] || type;
+};
 
-    const getPersonLabel = (belongsTo?: string): string => {
-      if (!belongsTo) return '';
-      switch (belongsTo) {
-        case 'user':
-          return 'Husband\'s';
-        case 'partner':
-          return 'Wife\'s';
-        case 'joint':
-          return 'Joint / Marriage';
-        default:
-          return '';
-      }
-    };
+const getPersonLabel = (belongsTo?: string): string => {
+  if (!belongsTo) return '';
+  switch (belongsTo) {
+    case 'user':
+      return 'Husband\'s';
+    case 'partner':
+      return 'Wife\'s';
+    case 'joint':
+      return 'Joint / Marriage';
+    default:
+      return '';
+  }
+};
 
-    const documentTypeLabel = getDocumentTypeLabel(documentData.type);
-    const personLabel = getPersonLabel(documentData.belongs_to);
-    const documentTitle = personLabel ? `${personLabel} ${documentTypeLabel}` : documentTypeLabel;
+const documentTypeLabel = getDocumentTypeLabel(documentData.type);
+const personLabel = getPersonLabel(documentData.belongs_to);
+const documentTitle = personLabel ? `${personLabel} ${documentTypeLabel}` : documentTypeLabel;
 
-    try {
-      await notificationService.createNotification({
-        userId,
-        applicationId: documentData.divorce_application_id,
-        documentId,
-        type: 'document_rejected',
-        title: `Document Rejected: ${documentTitle}`,
-        message: `Your ${documentTitle} has been rejected by the administrator. Reason: ${reason}. Please re-upload a valid document.`,
-      });
-    } catch (notifError) {
-      console.warn('Failed to send in-app notification:', notifError);
-    }
+try {
+  await notificationService.createNotification({
+    userId,
+    applicationId: documentData.divorce_application_id,
+    documentId,
+    type: 'document_rejected',
+    title: `Document Rejected: ${documentTitle}`,
+    message: `Your ${documentTitle} has been rejected by the administrator. Reason: ${reason}. Please re-upload a valid document.`,
+  });
+} catch (notifError) {
+  console.warn('Failed to send in-app notification:', notifError);
+}
 
-    await auditService.createLog({
-      actorId,
-      actorName,
-      actorRole: 'admin',
-      action: 'divorce_document_rejected',
-      resourceType: 'divorce_document',
-      resourceId: documentId,
-      details: {
-        reason,
-        documentType: documentData.type,
-        belongsTo: documentData.belongs_to,
-        applicationId: documentData.divorce_application_id,
-        sendEmail,
-      },
-    });
+await auditService.createLog({
+  actorId,
+  actorName,
+  actorRole: 'admin',
+  action: 'divorce_document_rejected',
+  resourceType: 'divorce_document',
+  resourceId: documentId,
+  details: {
+    reason,
+    documentType: documentData.type,
+    belongsTo: documentData.belongs_to,
+    applicationId: documentData.divorce_application_id,
+    sendEmail,
+  },
+});
   }
 };

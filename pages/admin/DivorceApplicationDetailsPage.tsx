@@ -293,7 +293,8 @@ const DivorceApplicationDetailsPage: React.FC = () => {
     registrationDate: string,
     registrarName: string,
     certificateDetails: CertificateDetails,
-    talaqDates?: { talaqDate1?: string; talaqDate2?: string; talaqDate3?: string }
+    talaqDates?: { talaqDate1?: string; talaqDate2?: string; talaqDate3?: string },
+    divorceDate?: string
   ) => {
     if (!application || !user) return;
     try {
@@ -305,7 +306,8 @@ const DivorceApplicationDetailsPage: React.FC = () => {
         registrationDate,
         registrarName,
         certificateDetails,
-        talaqDates
+        talaqDates,
+        divorceDate
       );
       setApplication(updated);
       showToast('Divorce application verified and certificate issued successfully!', 'success');
@@ -705,7 +707,7 @@ const DivorceApplicationDetailsPage: React.FC = () => {
                 {formatDivorceTypeDisplay(application.divorceType)}
               </p>
             </div>
-              { isTripleTalaq(application.divorceType) || application.talaqDate2 || application.talaqDate3 || (application.certificateDetails as any)?.talaqDate2 ? (
+              { isTripleTalaq(application.divorceType) ? (
               <>
                 <div>
                   <p className="text-gray-500 font-medium">Date of 1st Talaq</p>

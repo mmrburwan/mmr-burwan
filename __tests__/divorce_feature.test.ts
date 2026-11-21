@@ -221,4 +221,24 @@ describe('Divorce Feature Tests', () => {
     expect(certDataFromDetails.talaqDate2).toBe('2026-08-01');
     expect(certDataFromDetails.talaqDate3).toBe('2026-09-01');
   });
+
+  it('should not populate 3 talaq dates for non-triple talaq (e.g. Khula)', () => {
+    const khulaApp: DivorceApplication = {
+      id: 'app-khula',
+      userId: 'user-khula',
+      status: 'submitted',
+      progress: 100,
+      divorceType: 'KHULA- TALAQ (MUTUAL: REGISTER C)',
+      divorceDate: '2026-10-25',
+      documents: [],
+      lastUpdated: new Date().toISOString(),
+    };
+
+    const certData = generateDivorceCertificateData(khulaApp);
+    expect(certData.divorceType).toBe('KHULA- TALAQ (MUTUAL: REGISTER C)');
+    expect(certData.talaqDate1).toBeUndefined();
+    expect(certData.talaqDate2).toBeUndefined();
+    expect(certData.talaqDate3).toBeUndefined();
+    expect(certData.divorceDate).toBe('2026-10-25');
+  });
 });

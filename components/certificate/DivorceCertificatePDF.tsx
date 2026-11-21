@@ -839,8 +839,8 @@ export const DivorceCertificatePDF: React.FC<DivorceCertificatePDFProps> = ({
               </Text>
             </View>
 
-            {/* Second Line: Date(s) */}
-            {isTripleTalaq(certificateData.divorceType) || certificateData.talaqDate2 || certificateData.talaqDate3 ? (
+              {/* Second Line: Date(s) - Only show 3 Talaq dates for Talaq by Husband (Register B) */ }
+            {isTripleTalaq(certificateData.divorceType) ? (
               <View style={styles.divorceDatesRow}>
                 <View style={styles.regItem}>
                   <Text style={styles.sectionLabel}>Date of 1st Talaq: </Text>

@@ -5,7 +5,7 @@ import { pdf } from '@react-pdf/renderer';
 import React from 'react';
 import { DivorceCertificatePDF } from '../components/certificate/DivorceCertificatePDF';
 import QRCodeLib from 'qrcode';
-import { formatDivorceTypeDisplay } from './divorceUtils';
+import { formatDivorceTypeDisplay, isTripleTalaq } from './divorceUtils';
 
 const parseCertificateNumber = (certNumber: string | undefined) => {
   const defaults = {
@@ -197,9 +197,15 @@ export const generateDivorceCertificateData = (application: DivorceApplication) 
     page: parsedCert.pageNumber || '1',
     divorceDate: application.divorceDate,
     divorceType: formatDivorceTypeDisplay(application.divorceType),
-    talaqDate1: (application.certificateDetails as any)?.talaqDate1 || application.talaqDate1 || (application.declarations as any)?.talaqDate1 || application.divorceDate,
-    talaqDate2: (application.certificateDetails as any)?.talaqDate2 || application.talaqDate2 || (application.declarations as any)?.talaqDate2 || application.divorceDate,
-    talaqDate3: (application.certificateDetails as any)?.talaqDate3 || application.talaqDate3 || (application.declarations as any)?.talaqDate3 || application.divorceDate,
+    talaqDate1: isTripleTalaq(application.divorceType)
+      ? ((application.certificateDetails as any)?.talaqDate1 || application.talaqDate1 || (application.declarations as any)?.talaqDate1 || application.divorceDate)
+      : undefined,
+    talaqDate2: isTripleTalaq(application.divorceType)
+      ? ((application.certificateDetails as any)?.talaqDate2 || application.talaqDate2 || (application.declarations as any)?.talaqDate2 || application.divorceDate)
+      : undefined,
+    talaqDate3: isTripleTalaq(application.divorceType)
+      ? ((application.certificateDetails as any)?.talaqDate3 || application.talaqDate3 || (application.declarations as any)?.talaqDate3 || application.divorceDate)
+      : undefined,
     marriageCertificateNumber: application.marriageCertificateNumber,
     registrarName: selectedRegistrar.name,
     registrarLicense: selectedRegistrar.license,

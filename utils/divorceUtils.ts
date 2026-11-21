@@ -12,16 +12,30 @@ export const DIVORCE_TYPES = [
 export type DivorceTypeOption = (typeof DIVORCE_TYPES)[number];
 
 /**
- * Check if the given divorce type represents Triple Talaq (Register B)
+ * Check if the given divorce type represents Triple Talaq (Register B - Talaq by Husband)
  */
 export const isTripleTalaq = (type?: string | null): boolean => {
   if (!type) return false;
   const upper = type.toUpperCase().trim();
+  // Strictly exclude Register C (Khula/Mutual), Register D (Tafweez/Wife), and Others
+  if (
+    upper.includes('REGISTER C') ||
+    upper.includes('KHULA') ||
+    upper.includes('MUBARAT') ||
+    upper.includes('REGISTER D') ||
+    upper.includes('TAFWEEZ') ||
+    upper.includes('TAFWID') ||
+    upper.includes('WIFE') ||
+    upper === 'OTHERS' ||
+    upper === 'OTHER'
+  ) {
+    return false;
+  }
   return (
     upper.includes('REGISTER B') ||
     upper === 'TALAQ' ||
     upper === 'TRIPLE TALAQ' ||
-    upper.includes('HUSBAND: REGISTER B')
+    upper.includes('HUSBAND')
   );
 };
 
@@ -81,9 +95,9 @@ export const getDivorceDates = (app?: {
   const isTriple = isTripleTalaq(app.divorceType);
   const decl = app.declarations || {};
 
-  const date1 = app.talaqDate1 || decl.talaqDate1 || app.divorceDate || '';
-  const date2 = app.talaqDate2 || decl.talaqDate2 || (isTriple ? app.divorceDate : '') || '';
-  const date3 = app.talaqDate3 || decl.talaqDate3 || (isTriple ? app.divorceDate : '') || '';
+  const date1 = isTriple ? (app.talaqDate1 || decl.talaqDate1 || app.divorceDate || '') : '';
+  const date2 = isTriple ? (app.talaqDate2 || decl.talaqDate2 || (isTriple ? app.divorceDate : '') || '') : '';
+  const date3 = isTriple ? (app.talaqDate3 || decl.talaqDate3 || (isTriple ? app.divorceDate : '') || '') : '';
   const singleDate = app.divorceDate || date1;
 
   return {
@@ -91,6 +105,6 @@ export const getDivorceDates = (app?: {
     date2,
     date3,
     singleDate,
-    isTriple: isTriple || Boolean(date2 || date3),
+    isTriple,
   };
 };

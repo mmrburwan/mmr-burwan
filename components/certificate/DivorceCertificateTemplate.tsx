@@ -410,8 +410,8 @@ const DivorceCertificateTemplate: React.FC<DivorceCertificateTemplateProps> = ({
               <p><strong>Type of Divorce:</strong> {formatDivorceTypeDisplay(divorceType || application.divorceType)}</p>
             </div>
 
-            {/* Second Line: Dates */}
-            {isTripleTalaq(divorceType || application.divorceType) || application.talaqDate2 || application.talaqDate3 ? (
+              {/* Second Line: Dates - Only show 3 Talaq dates for Talaq by Husband (Register B) */ }
+            {isTripleTalaq(divorceType || application.divorceType) ? (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px' }}>
                 <p><strong>Date of 1st Talaq:</strong> {application.talaqDate1 ? safeFormatDate(application.talaqDate1, 'dd-MM-yyyy') : (divorceDate ? safeFormatDate(divorceDate, 'dd-MM-yyyy') : 'N/A')}</p>
                 <p><strong>Date of 2nd Talaq:</strong> {application.talaqDate2 ? safeFormatDate(application.talaqDate2, 'dd-MM-yyyy') : (divorceDate ? safeFormatDate(divorceDate, 'dd-MM-yyyy') : 'N/A')}</p>
