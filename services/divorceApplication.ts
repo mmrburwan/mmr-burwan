@@ -1,18 +1,35 @@
 import { supabase } from '../lib/supabase';
 import { DivorceApplication, Document, DivorceType } from '../types';
+import { isDeletedAtMissingError } from '../utils/trashUtils';
 
 export const divorceApplicationService = {
   async getDivorceApplication(userId: string): Promise<DivorceApplication | null> {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('divorce_applications')
       .select(`
         *,
         documents:divorce_documents (*)
       `)
       .eq('user_id', userId)
+      .is('deleted_at', null)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
+
+    if (error && isDeletedAtMissingError(error)) {
+      const retry = await supabase
+        .from('divorce_applications')
+        .select(`
+          *,
+          documents:divorce_documents (*)
+        `)
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       if (error.code === 'PGRST116') {
@@ -53,8 +70,8 @@ export const divorceApplicationService = {
       offlineContact?: any;
     }
   ): Promise<DivorceApplication> {
-    // Check if an existing draft already exists
-    const { data: existingDraft } = await supabase
+    // Check if an existing active draft already exists
+    let { data: existingDraft, error: existingDraftError } = await supabase
       .from('divorce_applications')
       .select(`
         *,
@@ -62,7 +79,21 @@ export const divorceApplicationService = {
       `)
       .eq('user_id', userId)
       .eq('status', 'draft')
+      .is('deleted_at', null)
       .maybeSingle();
+
+    if (existingDraftError && isDeletedAtMissingError(existingDraftError)) {
+      const retry = await supabase
+        .from('divorce_applications')
+        .select(`
+          *,
+          documents:divorce_documents (*)
+        `)
+        .eq('user_id', userId)
+        .eq('status', 'draft')
+        .maybeSingle();
+      existingDraft = retry.data;
+    }
 
     if (existingDraft) {
       return this.mapDivorceApplication(existingDraft);
@@ -401,19 +432,32 @@ export const divorceApplicationService = {
   },
 
   async getAllDivorceApplications(): Promise<DivorceApplication[]> {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('divorce_applications')
       .select(`
         *,
         documents:divorce_documents (*)
       `)
+      .is('deleted_at', null)
       .order('created_at', { ascending: false });
+
+    if (error && isDeletedAtMissingError(error)) {
+      const retry = await supabase
+        .from('divorce_applications')
+        .select(`
+          *,
+          documents:divorce_documents (*)
+        `)
+        .order('created_at', { ascending: false });
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       throw new Error(error.message);
     }
 
-    return data.map((app) => this.mapDivorceApplication(app));
+    return (data || []).map((app) => this.mapDivorceApplication(app));
   },
 
   mapDivorceApplication(data: any): DivorceApplication {
@@ -465,6 +509,9 @@ export const divorceApplicationService = {
       submittedAt: data.submitted_at,
       createdAt: data.created_at,
       lastUpdated: data.last_updated || data.updated_at || data.created_at,
+      deletedAt: data.deleted_at || undefined,
+      deletedBy: data.deleted_by || undefined,
+      deletedByName: data.deleted_by_name || undefined,
     };
   },
 };

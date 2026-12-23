@@ -8,21 +8,57 @@ import { supabase } from '../lib/supabase';
 import { Application, CertificateDetails, DivorceApplication, DivorceCertificate } from '../types';
 import { divorceApplicationService } from './divorceApplication';
 import { divorceCertificateService } from './divorceCertificates';
+import {
+  isDeletedAtMissingError,
+  TRASH_RETENTION_DAYS,
+  TRASH_SETUP_ERROR_MESSAGE,
+  getTrashDaysRemaining,
+} from '../utils/trashUtils';
+
+export interface TrashedApplicationItem {
+  id: string;
+  userId: string;
+  kind: 'marriage' | 'divorce';
+  email: string;
+  status: string;
+  verified: boolean;
+  deletedAt: string;
+  deletedBy?: string;
+  deletedByName?: string;
+  daysRemaining: number;
+  adminComment?: string;
+  primaryName: string;
+  secondaryName: string;
+  primaryPhone: string;
+  secondaryPhone: string;
+  certificateNumber?: string;
+  application: Application | DivorceApplication;
+}
 
 export const adminService = {
   async checkCertificateNumber(certificateNumber: string, currentApplicationId?: string): Promise<boolean> {
-    // Check applications table
-    let appQuery = supabase
-      .from('applications')
-      .select('id')
-      .eq('certificate_number', certificateNumber)
-      .eq('verified', true);
+    // Check active (non-trashed) applications table
+    const buildAppQuery = (excludeTrashed: boolean) => {
+      let q = supabase
+        .from('applications')
+        .select('id')
+        .eq('certificate_number', certificateNumber)
+        .eq('verified', true);
+      if (excludeTrashed) {
+        q = q.is('deleted_at', null);
+      }
+      if (currentApplicationId) {
+        q = q.neq('id', currentApplicationId);
+      }
+      return q;
+    };
 
-    if (currentApplicationId) {
-      appQuery = appQuery.neq('id', currentApplicationId);
+    let { data: appData, error: appError } = await buildAppQuery(true);
+    if (appError && isDeletedAtMissingError(appError)) {
+      const retry = await buildAppQuery(false);
+      appData = retry.data;
+      appError = retry.error;
     }
-
-    const { data: appData, error: appError } = await appQuery;
 
     if (appError) {
       console.error('Error checking certificate number in applications:', appError);
@@ -64,95 +100,113 @@ export const adminService = {
 
     const isRejectedFilter = filters?.verified === 'rejected';
 
-    let query = supabase
-      .from('applications')
-      .select(
-        isRejectedFilter
-          ? `*, documents!inner (*)`
-          : `*, documents (*)`,
-        { count: 'exact' }
-      );
+    const buildQuery = (excludeTrashed: boolean) => {
+      let query = supabase
+        .from('applications')
+        .select(
+          isRejectedFilter
+            ? `*, documents!inner (*)`
+            : `*, documents (*)`,
+          { count: 'exact' }
+        );
 
-    // Apply Agent ID Filter if specified
-    if (filters?.agentId) {
-      query = query.eq('agent_id', filters.agentId);
-    }
+      if (excludeTrashed) {
+        query = query.is('deleted_at', null);
+      }
 
-    // Apply Verification & Status Filters
-    if (filters?.verified && filters.verified !== 'all') {
-      switch (filters.verified) {
-        case 'verified':
-          query = query.eq('verified', true);
-          break;
-        case 'unverified':
+      // Apply Agent ID Filter if specified
+      if (filters?.agentId) {
+        query = query.eq('agent_id', filters.agentId);
+      }
+
+      // Apply Verification & Status Filters
+      if (filters?.verified && filters.verified !== 'all') {
+        switch (filters.verified) {
+          case 'verified':
+            query = query.eq('verified', true);
+            break;
+          case 'unverified':
+            query = query
+              .eq('status', 'submitted')
+              .or('verified.is.false,verified.is.null');
+            break;
+          case 'submitted':
+            query = query
+              .eq('status', 'submitted')
+              .or('verified.is.false,verified.is.null');
+            break;
+          case 'draft':
+            query = query.eq('status', 'draft');
+            break;
+          case 'rejected':
+            query = query.eq('documents.status', 'rejected');
+            break;
+          case 'noted':
+            query = query.not('admin_comment', 'is', null).neq('admin_comment', '');
+            break;
+        }
+      }
+
+      // Apply Creator Type Filter
+      if (filters?.creatorType && filters.creatorType !== 'all') {
+        if (filters.creatorType === 'admin') {
+          query = query.or('is_proxy_application.eq.true,created_by_admin_id.not.is.null').is('agent_id', null);
+        } else if (filters.creatorType === 'agent') {
+          query = query.or('is_agent_application.eq.true,agent_id.not.is.null');
+        } else if (filters.creatorType === 'user') {
           query = query
-            .eq('status', 'submitted')
-            .or('verified.is.false,verified.is.null');
-          break;
-        case 'submitted':
-          query = query
-            .eq('status', 'submitted')
-            .or('verified.is.false,verified.is.null');
-          break;
-        case 'draft':
-          query = query.eq('status', 'draft');
-          break;
-        case 'rejected':
-          query = query.eq('documents.status', 'rejected');
-          break;
+            .is('created_by_admin_id', null)
+            .is('agent_id', null)
+            .or('is_proxy_application.is.false,is_proxy_application.is.null')
+            .or('is_agent_application.is.false,is_agent_application.is.null');
+        }
       }
+
+      // Apply Search Filter across groom, bride, phone, certificate number, proxy email
+      if (filters?.search && filters.search.trim()) {
+        const term = filters.search.trim();
+        const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(term);
+
+        const searchClauses: string[] = [
+          `certificate_number.ilike.%${term}%`,
+          `user_details->>firstName.ilike.%${term}%`,
+          `user_details->>lastName.ilike.%${term}%`,
+          `partner_form->>firstName.ilike.%${term}%`,
+          `partner_form->>lastName.ilike.%${term}%`,
+          `user_details->>mobileNumber.ilike.%${term}%`,
+          `partner_form->>mobileNumber.ilike.%${term}%`,
+          `proxy_user_email.ilike.%${term}%`,
+        ];
+
+        // If user typed multi-word name (e.g. "Rahul Sharma"), allow matching across first & last name
+        const words = term.split(/\s+/).filter(Boolean);
+        if (words.length >= 2) {
+          const firstWord = words[0];
+          const lastWord = words.slice(1).join(' ');
+          searchClauses.push(`and(user_details->>firstName.ilike.%${firstWord}%,user_details->>lastName.ilike.%${lastWord}%)`);
+          searchClauses.push(`and(partner_form->>firstName.ilike.%${firstWord}%,partner_form->>lastName.ilike.%${lastWord}%)`);
+        }
+
+        if (isUUID) {
+          searchClauses.push(`id.eq.${term}`);
+        }
+
+        query = query.or(searchClauses.join(','));
+      }
+
+      return query
+        .order('created_at', { ascending: false })
+        .range(from, to);
+    };
+
+    let { data, error, count } = await buildQuery(true);
+
+    if (error && isDeletedAtMissingError(error)) {
+      const retry = await buildQuery(false);
+      data = retry.data;
+      error = retry.error;
+      count = retry.count;
     }
-
-    // Apply Creator Type Filter
-    if (filters?.creatorType && filters.creatorType !== 'all') {
-      if (filters.creatorType === 'admin') {
-        query = query.or('is_proxy_application.eq.true,created_by_admin_id.not.is.null').is('agent_id', null);
-      } else if (filters.creatorType === 'agent') {
-        query = query.or('is_agent_application.eq.true,agent_id.not.is.null');
-      } else if (filters.creatorType === 'user') {
-        query = query
-          .is('created_by_admin_id', null)
-          .is('agent_id', null)
-          .or('is_proxy_application.is.false,is_proxy_application.is.null')
-          .or('is_agent_application.is.false,is_agent_application.is.null');
-      }
-    }
-
-    // Apply Search Filter across groom, bride, phone, certificate number, proxy email
-    if (filters?.search && filters.search.trim()) {
-      const term = filters.search.trim();
-      const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(term);
-
-      const searchClauses: string[] = [
-        `certificate_number.ilike.%${term}%`,
-        `user_details->>firstName.ilike.%${term}%`,
-        `user_details->>lastName.ilike.%${term}%`,
-        `partner_form->>firstName.ilike.%${term}%`,
-        `partner_form->>lastName.ilike.%${term}%`,
-        `user_details->>mobileNumber.ilike.%${term}%`,
-        `partner_form->>mobileNumber.ilike.%${term}%`,
-        `proxy_user_email.ilike.%${term}%`,
-      ];
-
-      // If user typed multi-word name (e.g. "Rahul Sharma"), allow matching across first & last name
-      const words = term.split(/\s+/).filter(Boolean);
-      if (words.length >= 2) {
-        const firstWord = words[0];
-        const lastWord = words.slice(1).join(' ');
-        searchClauses.push(`and(user_details->>firstName.ilike.%${firstWord}%,user_details->>lastName.ilike.%${lastWord}%)`);
-        searchClauses.push(`and(partner_form->>firstName.ilike.%${firstWord}%,partner_form->>lastName.ilike.%${lastWord}%)`);
-      }
-
-      if (isUUID) {
-        searchClauses.push(`id.eq.${term}`);
-      }
-
-      query = query.or(searchClauses.join(','));
-    }
-
-    const { data, error, count } = await query
-      .order('created_at', { ascending: false })
-      .range(from, to);
 
     if (error) {
       console.error('Error fetching applications:', error);
@@ -166,9 +220,10 @@ export const adminService = {
   },
 
   async updateApplicationComment(applicationId: string, comment: string, actorId: string, actorName: string): Promise<Application> {
+    const normalizedComment = comment.trim() || null;
     const { data, error } = await supabase
       .from('applications')
-      .update({ admin_comment: comment, last_updated: new Date().toISOString() })
+      .update({ admin_comment: normalizedComment, last_updated: new Date().toISOString() })
       .eq('id', applicationId)
       .select(`
         *,
@@ -187,7 +242,7 @@ export const adminService = {
       action: 'application_comment_updated',
       resourceType: 'application',
       resourceId: applicationId,
-      details: { comment },
+      details: { comment: normalizedComment },
     });
 
     return applicationService.mapApplication(data);
@@ -200,54 +255,66 @@ export const adminService = {
     unverified: number;
     draft: number;
   }> {
-    // We run parallel count queries. 
-    // This is much lighter than fetching all rows.
+    const runStats = async (excludeTrashed: boolean) => {
+      // 1. Total
+      let totalPromise = supabase
+        .from('applications')
+        .select('id', { count: 'exact', head: true });
 
-    // 1. Total
-    let totalPromise = supabase
-      .from('applications')
-      .select('id', { count: 'exact', head: true });
+      // 2. Pending Review (submitted)
+      let pendingPromise = supabase
+        .from('applications')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'submitted');
 
-    // 2. Pending Review (submitted)
-    let pendingPromise = supabase
-      .from('applications')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'submitted');
+      // 3. Verified
+      let verifiedPromise = supabase
+        .from('applications')
+        .select('id', { count: 'exact', head: true })
+        .eq('verified', true);
 
-    // 3. Verified
-    let verifiedPromise = supabase
-      .from('applications')
-      .select('id', { count: 'exact', head: true })
-      .eq('verified', true);
+      // 4. Unverified (submitted AND verified is false/null)
+      let unverifiedPromise = supabase
+        .from('applications')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'submitted')
+        .or('verified.is.false,verified.is.null');
 
-    // 4. Unverified (submitted AND verified is false/null)
-    let unverifiedPromise = supabase
-      .from('applications')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'submitted')
-      .or('verified.is.false,verified.is.null');
+      // 5. Draft
+      let draftPromise = supabase
+        .from('applications')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'draft');
 
-    // 5. Draft
-    let draftPromise = supabase
-      .from('applications')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'draft');
+      if (excludeTrashed) {
+        totalPromise = totalPromise.is('deleted_at', null);
+        pendingPromise = pendingPromise.is('deleted_at', null);
+        verifiedPromise = verifiedPromise.is('deleted_at', null);
+        unverifiedPromise = unverifiedPromise.is('deleted_at', null);
+        draftPromise = draftPromise.is('deleted_at', null);
+      }
 
-    if (agentId) {
-      totalPromise = totalPromise.eq('agent_id', agentId);
-      pendingPromise = pendingPromise.eq('agent_id', agentId);
-      verifiedPromise = verifiedPromise.eq('agent_id', agentId);
-      unverifiedPromise = unverifiedPromise.eq('agent_id', agentId);
-      draftPromise = draftPromise.eq('agent_id', agentId);
+      if (agentId) {
+        totalPromise = totalPromise.eq('agent_id', agentId);
+        pendingPromise = pendingPromise.eq('agent_id', agentId);
+        verifiedPromise = verifiedPromise.eq('agent_id', agentId);
+        unverifiedPromise = unverifiedPromise.eq('agent_id', agentId);
+        draftPromise = draftPromise.eq('agent_id', agentId);
+      }
+
+      return Promise.all([
+        totalPromise,
+        pendingPromise,
+        verifiedPromise,
+        unverifiedPromise,
+        draftPromise,
+      ]);
+    };
+
+    let [totalRes, pendingRes, verifiedRes, unverifiedRes, draftRes] = await runStats(true);
+    if (isDeletedAtMissingError(totalRes.error)) {
+      [totalRes, pendingRes, verifiedRes, unverifiedRes, draftRes] = await runStats(false);
     }
-
-    const [totalRes, pendingRes, verifiedRes, unverifiedRes, draftRes] = await Promise.all([
-      totalPromise,
-      pendingPromise,
-      verifiedPromise,
-      unverifiedPromise,
-      draftPromise
-    ]);
 
     return {
       total: totalRes.count || 0,
@@ -264,35 +331,44 @@ export const adminService = {
     agent: number;
     user: number;
   }> {
-    const allPromise = supabase
-      .from('applications')
-      .select('id', { count: 'exact', head: true });
+    const runCounts = async (excludeTrashed: boolean) => {
+      let allPromise = supabase
+        .from('applications')
+        .select('id', { count: 'exact', head: true });
 
-    const adminPromise = supabase
-      .from('applications')
-      .select('id', { count: 'exact', head: true })
-      .or('is_proxy_application.eq.true,created_by_admin_id.not.is.null')
-      .is('agent_id', null);
+      let adminPromise = supabase
+        .from('applications')
+        .select('id', { count: 'exact', head: true })
+        .or('is_proxy_application.eq.true,created_by_admin_id.not.is.null')
+        .is('agent_id', null);
 
-    const agentPromise = supabase
-      .from('applications')
-      .select('id', { count: 'exact', head: true })
-      .or('is_agent_application.eq.true,agent_id.not.is.null');
+      let agentPromise = supabase
+        .from('applications')
+        .select('id', { count: 'exact', head: true })
+        .or('is_agent_application.eq.true,agent_id.not.is.null');
 
-    const userPromise = supabase
-      .from('applications')
-      .select('id', { count: 'exact', head: true })
-      .is('created_by_admin_id', null)
-      .is('agent_id', null)
-      .or('is_proxy_application.is.false,is_proxy_application.is.null')
-      .or('is_agent_application.is.false,is_agent_application.is.null');
+      let userPromise = supabase
+        .from('applications')
+        .select('id', { count: 'exact', head: true })
+        .is('created_by_admin_id', null)
+        .is('agent_id', null)
+        .or('is_proxy_application.is.false,is_proxy_application.is.null')
+        .or('is_agent_application.is.false,is_agent_application.is.null');
 
-    const [allRes, adminRes, agentRes, userRes] = await Promise.all([
-      allPromise,
-      adminPromise,
-      agentPromise,
-      userPromise,
-    ]);
+      if (excludeTrashed) {
+        allPromise = allPromise.is('deleted_at', null);
+        adminPromise = adminPromise.is('deleted_at', null);
+        agentPromise = agentPromise.is('deleted_at', null);
+        userPromise = userPromise.is('deleted_at', null);
+      }
+
+      return Promise.all([allPromise, adminPromise, agentPromise, userPromise]);
+    };
+
+    let [allRes, adminRes, agentRes, userRes] = await runCounts(true);
+    if (isDeletedAtMissingError(allRes.error)) {
+      [allRes, adminRes, agentRes, userRes] = await runCounts(false);
+    }
 
     return {
       all: allRes.count || 0,
@@ -1256,7 +1332,7 @@ export const adminService = {
   },
 
   async getPendingDivorceApplications(adminId: string): Promise<DivorceApplication[]> {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('divorce_applications')
       .select(`
         *,
@@ -1264,7 +1340,22 @@ export const adminService = {
       `)
       .eq('created_by_admin_id', adminId)
       .in('status', ['draft', 'under_review'])
+      .is('deleted_at', null)
       .order('last_updated', { ascending: false });
+
+    if (error && isDeletedAtMissingError(error)) {
+      const retry = await supabase
+        .from('divorce_applications')
+        .select(`
+          *,
+          documents:divorce_documents (*)
+        `)
+        .eq('created_by_admin_id', adminId)
+        .in('status', ['draft', 'under_review'])
+        .order('last_updated', { ascending: false });
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       console.error('Error fetching pending divorce applications:', error);
@@ -1280,20 +1371,98 @@ export const adminService = {
     });
   },
 
-  async deleteApplication(applicationId: string, actorId: string, actorName: string): Promise<void> {
+  async moveApplicationToTrash(applicationId: string, actorId: string, actorName: string): Promise<void> {
     const { data: appData, error: fetchError } = await supabase
       .from('applications')
-      .select('status, user_id')
+      .select('status, user_id, verified')
       .eq('id', applicationId)
       .single();
 
-    if (fetchError) {
+    if (fetchError || !appData) {
       throw new Error('Application not found');
     }
 
-    // Call the delete-application Edge Function
-    // This ensures that the user is also deleted from auth.users (hard delete)
-    // We use supabase.functions.invoke to handle auth headers and token refresh automatically
+    if (appData.verified) {
+      throw new Error('Cannot delete a verified application. Please unverify it first.');
+    }
+
+    const now = new Date().toISOString();
+    const { error: updateError } = await supabase
+      .from('applications')
+      .update({
+        deleted_at: now,
+        deleted_by: actorId,
+        deleted_by_name: actorName,
+        last_updated: now,
+      })
+      .eq('id', applicationId);
+
+    if (updateError) {
+      if (isDeletedAtMissingError(updateError)) {
+        throw new Error(TRASH_SETUP_ERROR_MESSAGE);
+      }
+      throw new Error(updateError.message || 'Failed to move application to trash');
+    }
+
+    await auditService.createLog({
+      actorId,
+      actorName,
+      actorRole: 'admin',
+      action: 'application_moved_to_trash',
+      resourceType: 'application',
+      resourceId: applicationId,
+      details: {
+        previousStatus: appData.status,
+        userId: appData.user_id,
+        retentionDays: TRASH_RETENTION_DAYS,
+      },
+    });
+  },
+
+  async restoreApplication(applicationId: string, actorId: string, actorName: string): Promise<void> {
+    const { error } = await supabase
+      .from('applications')
+      .update({
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        last_updated: new Date().toISOString(),
+      })
+      .eq('id', applicationId);
+
+    if (error) {
+      if (isDeletedAtMissingError(error)) {
+        throw new Error(TRASH_SETUP_ERROR_MESSAGE);
+      }
+      throw new Error(error.message || 'Failed to restore application');
+    }
+
+    await auditService.createLog({
+      actorId,
+      actorName,
+      actorRole: 'admin',
+      action: 'application_restored',
+      resourceType: 'application',
+      resourceId: applicationId,
+    });
+  },
+
+  async permanentlyDeleteApplication(applicationId: string, actorId: string, actorName: string): Promise<void> {
+    const { data: appData, error: fetchError } = await supabase
+      .from('applications')
+      .select('status, user_id, verified')
+      .eq('id', applicationId)
+      .single();
+
+    if (fetchError || !appData) {
+      throw new Error('Application not found');
+    }
+
+    if (appData.verified) {
+      throw new Error('Cannot delete a verified application. Please unverify it first.');
+    }
+
+    // Call the delete-application Edge Function (hard delete row + auth user)
     const { data: functionData, error: functionError } = await supabase.functions.invoke('delete-application', {
       body: {
         applicationId,
@@ -1304,19 +1473,14 @@ export const adminService = {
     if (functionError) {
       console.error('Error calling delete-application edge function:', functionError);
 
-      // Try to extract a meaningful message
       let errorMessage = functionError.message || 'Failed to delete application';
 
-      // Sometimes the error context is in the response body which invoke() might parse into context
       if (functionError.context && typeof functionError.context === 'object') {
         const context = functionError.context as any;
-        // Check standard HTTP error response format
         if (context.error) errorMessage = context.error;
-        // Check Supabase Edge Function error structure
         if (context.message) errorMessage = context.message;
       }
 
-      // Manual check for 401 to give better feedback
       if (errorMessage.includes('401') || errorMessage.includes('Unauthorized')) {
         errorMessage = 'Unauthorized: Please verify you are logged in as an admin.';
       }
@@ -1324,28 +1488,28 @@ export const adminService = {
       throw new Error(errorMessage);
     }
 
-    // Check for success in the response data
     if (!functionData || !functionData.success) {
       const msg = functionData?.error || 'Failed to delete application (unknown error)';
       throw new Error(msg);
     }
 
-    // Application deleted successfully via Edge Function
-
-    // Only audit log if delete was successful
     await auditService.createLog({
       actorId,
       actorName,
       actorRole: 'admin',
-      action: 'application_deleted',
+      action: 'application_permanently_deleted',
       resourceType: 'application',
       resourceId: applicationId,
       details: {
         previousStatus: appData.status,
         userId: appData.user_id,
-        note: 'Deleted via admin action (hard delete)'
+        note: 'Permanently deleted from trash via admin action'
       }
     });
+  },
+
+  async deleteApplication(applicationId: string, actorId: string, actorName: string): Promise<void> {
+    return this.moveApplicationToTrash(applicationId, actorId, actorName);
   },
 
   async getAgents(): Promise<{ id: string; email: string; name: string; createdAt: string; disabled?: boolean }[]> {
@@ -1431,17 +1595,27 @@ export const adminService = {
   },
 
   async checkDivorceCertificateNumber(certificateNumber: string, currentApplicationId?: string): Promise<boolean> {
-    let appQuery = supabase
-      .from('divorce_applications')
-      .select('id')
-      .eq('certificate_number', certificateNumber)
-      .eq('verified', true);
+    const buildAppQuery = (excludeTrashed: boolean) => {
+      let q = supabase
+        .from('divorce_applications')
+        .select('id')
+        .eq('certificate_number', certificateNumber)
+        .eq('verified', true);
+      if (excludeTrashed) {
+        q = q.is('deleted_at', null);
+      }
+      if (currentApplicationId) {
+        q = q.neq('id', currentApplicationId);
+      }
+      return q;
+    };
 
-    if (currentApplicationId) {
-      appQuery = appQuery.neq('id', currentApplicationId);
+    let { data: appData, error: appError } = await buildAppQuery(true);
+    if (appError && isDeletedAtMissingError(appError)) {
+      const retry = await buildAppQuery(false);
+      appData = retry.data;
+      appError = retry.error;
     }
-
-    const { data: appData, error: appError } = await appQuery;
     if (appError) {
       console.error('Error checking certificate number in divorce applications:', appError);
       throw new Error('Failed to check certificate number uniqueness');
@@ -1477,52 +1651,69 @@ export const adminService = {
     const from = (page - 1) * limit;
     const to = from + limit - 1;
 
-    let query = supabase
-      .from('divorce_applications')
-      .select(`*, documents:divorce_documents (*)`, { count: 'exact' });
+    const buildQuery = (excludeTrashed: boolean) => {
+      let query = supabase
+        .from('divorce_applications')
+        .select(`*, documents:divorce_documents (*)`, { count: 'exact' });
 
-    if (filters?.verified && filters.verified !== 'all') {
-      switch (filters.verified) {
-        case 'verified':
-          query = query.eq('verified', true);
-          break;
-        case 'unverified':
-        case 'submitted':
-          query = query
-            .eq('status', 'submitted')
-            .or('verified.is.false,verified.is.null');
-          break;
-        case 'draft':
-          query = query.eq('status', 'draft');
-          break;
-      }
-    }
-
-    if (filters?.search && filters.search.trim()) {
-      const term = filters.search.trim();
-      const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(term);
-
-      const searchClauses: string[] = [
-        `certificate_number.ilike.%${term}%`,
-        `user_details->>firstName.ilike.%${term}%`,
-        `user_details->>lastName.ilike.%${term}%`,
-        `partner_form->>firstName.ilike.%${term}%`,
-        `partner_form->>lastName.ilike.%${term}%`,
-        `user_details->>mobileNumber.ilike.%${term}%`,
-        `partner_form->>mobileNumber.ilike.%${term}%`,
-        `proxy_user_email.ilike.%${term}%`,
-      ];
-
-      if (isUUID) {
-        searchClauses.push(`id.eq.${term}`);
+      if (excludeTrashed) {
+        query = query.is('deleted_at', null);
       }
 
-      query = query.or(searchClauses.join(','));
-    }
+      if (filters?.verified && filters.verified !== 'all') {
+        switch (filters.verified) {
+          case 'verified':
+            query = query.eq('verified', true);
+            break;
+          case 'unverified':
+          case 'submitted':
+            query = query
+              .eq('status', 'submitted')
+              .or('verified.is.false,verified.is.null');
+            break;
+          case 'draft':
+            query = query.eq('status', 'draft');
+            break;
+          case 'noted':
+            query = query.not('admin_comment', 'is', null).neq('admin_comment', '');
+            break;
+        }
+      }
 
-    const { data, error, count } = await query
-      .order('created_at', { ascending: false })
-      .range(from, to);
+      if (filters?.search && filters.search.trim()) {
+        const term = filters.search.trim();
+        const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(term);
+
+        const searchClauses: string[] = [
+          `certificate_number.ilike.%${term}%`,
+          `user_details->>firstName.ilike.%${term}%`,
+          `user_details->>lastName.ilike.%${term}%`,
+          `partner_form->>firstName.ilike.%${term}%`,
+          `partner_form->>lastName.ilike.%${term}%`,
+          `user_details->>mobileNumber.ilike.%${term}%`,
+          `partner_form->>mobileNumber.ilike.%${term}%`,
+          `proxy_user_email.ilike.%${term}%`,
+        ];
+
+        if (isUUID) {
+          searchClauses.push(`id.eq.${term}`);
+        }
+
+        query = query.or(searchClauses.join(','));
+      }
+
+      return query
+        .order('created_at', { ascending: false })
+        .range(from, to);
+    };
+
+    let { data, error, count } = await buildQuery(true);
+    if (error && isDeletedAtMissingError(error)) {
+      const retry = await buildQuery(false);
+      data = retry.data;
+      error = retry.error;
+      count = retry.count;
+    }
 
     if (error) {
       console.error('Error fetching divorce applications:', error);
@@ -1541,32 +1732,46 @@ export const adminService = {
     verified: number;
     unverified: number;
   }> {
-    const totalPromise = supabase
-      .from('divorce_applications')
-      .select('id', { count: 'exact', head: true });
+    const runStats = async (excludeTrashed: boolean) => {
+      let totalPromise = supabase
+        .from('divorce_applications')
+        .select('id', { count: 'exact', head: true });
 
-    const pendingPromise = supabase
-      .from('divorce_applications')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'submitted');
+      let pendingPromise = supabase
+        .from('divorce_applications')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'submitted');
 
-    const verifiedPromise = supabase
-      .from('divorce_applications')
-      .select('id', { count: 'exact', head: true })
-      .eq('verified', true);
+      let verifiedPromise = supabase
+        .from('divorce_applications')
+        .select('id', { count: 'exact', head: true })
+        .eq('verified', true);
 
-    const unverifiedPromise = supabase
-      .from('divorce_applications')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'submitted')
-      .or('verified.is.false,verified.is.null');
+      let unverifiedPromise = supabase
+        .from('divorce_applications')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'submitted')
+        .or('verified.is.false,verified.is.null');
 
-    const [totalRes, pendingRes, verifiedRes, unverifiedRes] = await Promise.all([
-      totalPromise,
-      pendingPromise,
-      verifiedPromise,
-      unverifiedPromise,
-    ]);
+      if (excludeTrashed) {
+        totalPromise = totalPromise.is('deleted_at', null);
+        pendingPromise = pendingPromise.is('deleted_at', null);
+        verifiedPromise = verifiedPromise.is('deleted_at', null);
+        unverifiedPromise = unverifiedPromise.is('deleted_at', null);
+      }
+
+      return Promise.all([
+        totalPromise,
+        pendingPromise,
+        verifiedPromise,
+        unverifiedPromise,
+      ]);
+    };
+
+    let [totalRes, pendingRes, verifiedRes, unverifiedRes] = await runStats(true);
+    if (isDeletedAtMissingError(totalRes.error)) {
+      [totalRes, pendingRes, verifiedRes, unverifiedRes] = await runStats(false);
+    }
 
     return {
       total: totalRes.count || 0,
@@ -1757,9 +1962,10 @@ export const adminService = {
     },
 
       async updateDivorceApplicationComment(applicationId: string, comment: string, actorId: string, actorName: string): Promise < DivorceApplication > {
+        const normalizedComment = comment.trim() || null;
         const { data, error } = await supabase
           .from('divorce_applications')
-          .update({ admin_comment: comment, last_updated: new Date().toISOString() })
+          .update({ admin_comment: normalizedComment, last_updated: new Date().toISOString() })
           .eq('id', applicationId)
           .select(`
         *,
@@ -1778,34 +1984,101 @@ export const adminService = {
           action: 'divorce_application_comment_updated',
           resourceType: 'divorce_application',
           resourceId: applicationId,
-          details: { comment },
+          details: { comment: normalizedComment },
         });
 
         return divorceApplicationService.mapDivorceApplication(data);
       },
 
-        async deleteDivorceApplication(applicationId: string, actorId: string, actorName: string): Promise < void> {
-          try {
-            const { data: appData } = await supabase
-              .from('divorce_applications')
-              .select('user_id, is_proxy_application')
-              .eq('id', applicationId)
-              .maybeSingle();
+  async moveDivorceApplicationToTrash(applicationId: string, actorId: string, actorName: string): Promise<void> {
+    const { data: appData, error: fetchError } = await supabase
+      .from('divorce_applications')
+      .select('status, user_id, verified')
+      .eq('id', applicationId)
+      .single();
 
-            if(appData?.is_proxy_application && appData?.user_id) {
-      try {
-        await supabase.functions.invoke('delete-application', {
-          body: {
-            applicationId: applicationId,
-            userId: appData.user_id,
-            actorId: actorId,
-            actorName: actorName,
-            actorRole: 'admin',
-          },
-        });
-      } catch (fnErr) {
-        console.warn('Edge function delete-application failed:', fnErr);
+    if (fetchError || !appData) {
+      throw new Error('Divorce application not found');
+    }
+
+    if (appData.verified) {
+      throw new Error('Cannot delete a verified divorce application. Please unverify it first.');
+    }
+
+    const now = new Date().toISOString();
+    const { error: updateError } = await supabase
+      .from('divorce_applications')
+      .update({
+        deleted_at: now,
+        deleted_by: actorId,
+        deleted_by_name: actorName,
+        last_updated: now,
+      })
+      .eq('id', applicationId);
+
+    if (updateError) {
+      if (isDeletedAtMissingError(updateError)) {
+        throw new Error(TRASH_SETUP_ERROR_MESSAGE);
       }
+      throw new Error(updateError.message || 'Failed to move divorce application to trash');
+    }
+
+    await auditService.createLog({
+      actorId,
+      actorName,
+      actorRole: 'admin',
+      action: 'divorce_application_moved_to_trash',
+      resourceType: 'divorce_application',
+      resourceId: applicationId,
+      details: {
+        previousStatus: appData.status,
+        userId: appData.user_id,
+        retentionDays: TRASH_RETENTION_DAYS,
+      },
+    });
+  },
+
+  async restoreDivorceApplication(applicationId: string, actorId: string, actorName: string): Promise<void> {
+    const { error } = await supabase
+      .from('divorce_applications')
+      .update({
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        last_updated: new Date().toISOString(),
+      })
+      .eq('id', applicationId);
+
+    if (error) {
+      if (isDeletedAtMissingError(error)) {
+        throw new Error(TRASH_SETUP_ERROR_MESSAGE);
+      }
+      throw new Error(error.message || 'Failed to restore divorce application');
+    }
+
+    await auditService.createLog({
+      actorId,
+      actorName,
+      actorRole: 'admin',
+      action: 'divorce_application_restored',
+      resourceType: 'divorce_application',
+      resourceId: applicationId,
+    });
+  },
+
+  async permanentlyDeleteDivorceApplication(applicationId: string, actorId: string, actorName: string): Promise<void> {
+    const { data: appData, error: fetchError } = await supabase
+      .from('divorce_applications')
+      .select('status, user_id, verified')
+      .eq('id', applicationId)
+      .maybeSingle();
+
+    if (fetchError) {
+      throw new Error(fetchError.message);
+    }
+
+    if (appData?.verified) {
+      throw new Error('Cannot delete a verified divorce application. Please unverify it first.');
     }
 
     await supabase.from('divorce_documents').delete().eq('divorce_application_id', applicationId);
@@ -1817,15 +2090,196 @@ export const adminService = {
       actorId,
       actorName,
       actorRole: 'admin',
-      action: 'divorce_application_deleted',
+      action: 'divorce_application_permanently_deleted',
       resourceType: 'divorce_application',
       resourceId: applicationId,
+      details: {
+        previousStatus: appData?.status,
+        userId: appData?.user_id,
+        note: 'Permanently deleted from trash via admin action',
+      },
     });
-  } catch(err: any) {
-    console.error('Error deleting divorce application:', err);
-    throw err;
-  }
-},
+  },
+
+  async deleteDivorceApplication(applicationId: string, actorId: string, actorName: string): Promise<void> {
+    return this.moveDivorceApplicationToTrash(applicationId, actorId, actorName);
+  },
+
+  async getTrashCounts(): Promise<{ marriage: number; divorce: number; total: number; schemaMissing?: boolean }> {
+    const [marriageRes, divorceRes] = await Promise.all([
+      supabase.from('applications').select('id', { count: 'exact', head: true }).not('deleted_at', 'is', null),
+      supabase.from('divorce_applications').select('id', { count: 'exact', head: true }).not('deleted_at', 'is', null),
+    ]);
+
+    if (isDeletedAtMissingError(marriageRes.error) || isDeletedAtMissingError(divorceRes.error)) {
+      return { marriage: 0, divorce: 0, total: 0, schemaMissing: true };
+    }
+
+    const marriage = marriageRes.count || 0;
+    const divorce = divorceRes.count || 0;
+    return { marriage, divorce, total: marriage + divorce, schemaMissing: false };
+  },
+
+  async purgeExpiredTrashedApplications(actorId: string, actorName: string): Promise<{ purgedMarriage: number; purgedDivorce: number }> {
+    const cutoffIso = new Date(Date.now() - TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    let purgedMarriage = 0;
+    let purgedDivorce = 0;
+
+    const [expiredMarriageRes, expiredDivorceRes] = await Promise.all([
+      supabase
+        .from('applications')
+        .select('id, verified')
+        .not('deleted_at', 'is', null)
+        .lt('deleted_at', cutoffIso),
+      supabase
+        .from('divorce_applications')
+        .select('id, verified')
+        .not('deleted_at', 'is', null)
+        .lt('deleted_at', cutoffIso),
+    ]);
+
+    if (isDeletedAtMissingError(expiredMarriageRes.error) || isDeletedAtMissingError(expiredDivorceRes.error)) {
+      return { purgedMarriage: 0, purgedDivorce: 0 };
+    }
+
+    for (const row of expiredMarriageRes.data || []) {
+      if (row.verified) continue;
+      try {
+        await this.permanentlyDeleteApplication(row.id, actorId, actorName);
+        purgedMarriage++;
+      } catch (err) {
+        console.warn('Failed to auto-purge expired marriage application:', row.id, err);
+      }
+    }
+
+    for (const row of expiredDivorceRes.data || []) {
+      if (row.verified) continue;
+      try {
+        await this.permanentlyDeleteDivorceApplication(row.id, actorId, actorName);
+        purgedDivorce++;
+      } catch (err) {
+        console.warn('Failed to auto-purge expired divorce application:', row.id, err);
+      }
+    }
+
+    return { purgedMarriage, purgedDivorce };
+  },
+
+  async getTrashedApplications(
+    page: number = 1,
+    limit: number = 10,
+    filters?: { search?: string; type?: 'all' | 'marriage' | 'divorce' }
+  ): Promise<{ data: TrashedApplicationItem[]; count: number; schemaMissing?: boolean }> {
+    const typeFilter = filters?.type || 'all';
+    const searchTerm = (filters?.search || '').trim().toLowerCase();
+
+    const fetchMarriage = typeFilter === 'all' || typeFilter === 'marriage';
+    const fetchDivorce = typeFilter === 'all' || typeFilter === 'divorce';
+
+    const [marriageRes, divorceRes] = await Promise.all([
+      fetchMarriage
+        ? supabase
+            .from('applications')
+            .select(`*, documents (*)`)
+            .not('deleted_at', 'is', null)
+            .order('deleted_at', { ascending: false })
+        : Promise.resolve({ data: [], error: null }),
+      fetchDivorce
+        ? supabase
+            .from('divorce_applications')
+            .select(`*, documents:divorce_documents (*)`)
+            .not('deleted_at', 'is', null)
+            .order('deleted_at', { ascending: false })
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+
+    if (isDeletedAtMissingError(marriageRes.error) || isDeletedAtMissingError(divorceRes.error)) {
+      return { data: [], count: 0, schemaMissing: true };
+    }
+
+    if (marriageRes.error) {
+      throw new Error(marriageRes.error.message);
+    }
+    if (divorceRes.error) {
+      throw new Error(divorceRes.error.message);
+    }
+
+    const marriageApps = (marriageRes.data || []).map((row) => applicationService.mapApplication(row));
+    const divorceApps = (divorceRes.data || []).map((row) => divorceApplicationService.mapDivorceApplication(row));
+
+    const userIds = [...new Set([...marriageApps.map((a) => a.userId), ...divorceApps.map((a) => a.userId)])];
+    const emailMap = userIds.length > 0 ? await this.getUserEmails(userIds).catch(() => ({} as Record<string, string>)) : {};
+
+    const toName = (details?: any) =>
+      details?.firstName ? `${details.firstName}${details.lastName ? ' ' + details.lastName : ''}` : '-';
+
+    let items: TrashedApplicationItem[] = [
+      ...marriageApps.map((app) => ({
+        id: app.id,
+        userId: app.userId,
+        kind: 'marriage' as const,
+        email: emailMap[app.userId] || app.proxyUserEmail || 'N/A',
+        status: app.status,
+        verified: Boolean(app.verified),
+        deletedAt: app.deletedAt || app.lastUpdated,
+        deletedBy: app.deletedBy,
+        deletedByName: app.deletedByName,
+        daysRemaining: getTrashDaysRemaining(app.deletedAt),
+        adminComment: app.adminComment,
+        primaryName: toName(app.userDetails),
+        secondaryName: toName(app.partnerForm),
+        primaryPhone: app.userDetails?.mobileNumber || '-',
+        secondaryPhone: app.partnerForm?.mobileNumber || '-',
+        certificateNumber: app.certificateNumber,
+        application: app,
+      })),
+      ...divorceApps.map((app) => ({
+        id: app.id,
+        userId: app.userId,
+        kind: 'divorce' as const,
+        email: emailMap[app.userId] || app.proxyUserEmail || 'N/A',
+        status: app.status,
+        verified: Boolean(app.verified),
+        deletedAt: app.deletedAt || app.lastUpdated,
+        deletedBy: app.deletedBy,
+        deletedByName: app.deletedByName,
+        daysRemaining: getTrashDaysRemaining(app.deletedAt),
+        adminComment: app.adminComment,
+        primaryName: toName(app.userDetails),
+        secondaryName: toName(app.partnerForm),
+        primaryPhone: app.userDetails?.mobileNumber || '-',
+        secondaryPhone: app.partnerForm?.mobileNumber || '-',
+        certificateNumber: app.certificateNumber,
+        application: app,
+      })),
+    ];
+
+    if (searchTerm) {
+      items = items.filter((item) =>
+        [
+          item.id,
+          item.primaryName,
+          item.secondaryName,
+          item.primaryPhone,
+          item.secondaryPhone,
+          item.email,
+          item.certificateNumber || '',
+          item.deletedByName || '',
+          item.adminComment || '',
+        ].some((val) => val.toLowerCase().includes(searchTerm))
+      );
+    }
+
+    items.sort((a, b) => new Date(b.deletedAt).getTime() - new Date(a.deletedAt).getTime());
+
+    const total = items.length;
+    const start = (page - 1) * limit;
+    return {
+      data: items.slice(start, start + limit),
+      count: total,
+      schemaMissing: false,
+    };
+  },
 
   async approveDivorceDocument(documentId: string, actorId: string, actorName: string): Promise<void> {
     await documentService.approveDivorceDocument(documentId);

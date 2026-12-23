@@ -145,6 +145,7 @@ const AgentDashboardViewPage: React.FC = () => {
     applicationId: string;
     groomName?: string;
     brideName?: string;
+    status?: string;
   }>({
     isOpen: false,
     applicationId: '',
@@ -390,8 +391,8 @@ const AgentDashboardViewPage: React.FC = () => {
     if (!user) return;
 
     try {
-      await adminService.deleteApplication(applicationId, user.id, user.name || user.email);
-      showToast('Application deleted successfully', 'success');
+      await adminService.moveApplicationToTrash(applicationId, user.id, user.name || user.email);
+      showToast('Application moved to Trash (kept for 30 days)', 'success');
       setDeleteModalState((prev) => ({ ...prev, isOpen: false }));
       await loadApplications(page, limit);
       await loadStats();
@@ -939,7 +940,7 @@ const AgentDashboardViewPage: React.FC = () => {
                         )}
                       </>
                     )}
-                    {client.application && client.application.status === 'draft' && (
+                    {client.application && !client.application.verified && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -965,6 +966,7 @@ const AgentDashboardViewPage: React.FC = () => {
                             applicationId: client.application!.id,
                             groomName,
                             brideName,
+                            status: client.application!.status,
                           });
                         }}
                       >
@@ -1210,7 +1212,7 @@ const AgentDashboardViewPage: React.FC = () => {
                             )}
                           </>
                         )}
-                        {client.application && client.application.status === 'draft' && (
+                        {client.application && !client.application.verified && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -1236,9 +1238,10 @@ const AgentDashboardViewPage: React.FC = () => {
                                 applicationId: client.application!.id,
                                 groomName,
                                 brideName,
+                                status: client.application!.status,
                               });
                             }}
-                            title="Delete Draft"
+                            title="Move to Trash (30 days)"
                           >
                             <Trash2 size={12} className="sm:w-4 sm:h-4 mr-0.5 sm:mr-1" />
                             <span className="hidden sm:inline">Delete</span>
@@ -1409,6 +1412,10 @@ const AgentDashboardViewPage: React.FC = () => {
         applicationId={deleteModalState.applicationId}
         groomName={deleteModalState.groomName}
         brideName={deleteModalState.brideName}
+        status={deleteModalState.status}
+        applicationType="marriage"
+        mode="trash"
+        requireCaptcha={true}
       />
     </div>
   );

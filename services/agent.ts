@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase';
 import { Application } from '../types';
 import { applicationService } from './application';
 import { auditService } from './audit';
+import { isDeletedAtMissingError } from '../utils/trashUtils';
 
 export const agentService = {
   async createApplicationForOfflineUser(
@@ -276,75 +277,89 @@ export const agentService = {
 
     const isRejectedFilter = filters?.verified === 'rejected';
 
-    let query = supabase
-      .from('applications')
-      .select(
-        isRejectedFilter
-          ? `*, documents!inner (*)`
-          : `*, documents (*)`,
-        { count: 'exact' }
-      )
-      .eq('agent_id', agentId);
+    const buildQuery = (excludeTrashed: boolean) => {
+      let query = supabase
+        .from('applications')
+        .select(
+          isRejectedFilter
+            ? `*, documents!inner (*)`
+            : `*, documents (*)`,
+          { count: 'exact' }
+        )
+        .eq('agent_id', agentId);
 
-    // Apply Verification & Status Filters
-    if (filters?.verified && filters.verified !== 'all') {
-      switch (filters.verified) {
-        case 'verified':
-          query = query.eq('verified', true);
-          break;
-        case 'unverified':
-          query = query
-            .eq('status', 'submitted')
-            .or('verified.is.false,verified.is.null');
-          break;
-        case 'submitted':
-          query = query
-            .eq('status', 'submitted')
-            .or('verified.is.false,verified.is.null');
-          break;
-        case 'draft':
-          query = query.eq('status', 'draft');
-          break;
-        case 'rejected':
-          query = query.eq('documents.status', 'rejected');
-          break;
+      if (excludeTrashed) {
+        query = query.is('deleted_at', null);
       }
+
+      // Apply Verification & Status Filters
+      if (filters?.verified && filters.verified !== 'all') {
+        switch (filters.verified) {
+          case 'verified':
+            query = query.eq('verified', true);
+            break;
+          case 'unverified':
+            query = query
+              .eq('status', 'submitted')
+              .or('verified.is.false,verified.is.null');
+            break;
+          case 'submitted':
+            query = query
+              .eq('status', 'submitted')
+              .or('verified.is.false,verified.is.null');
+            break;
+          case 'draft':
+            query = query.eq('status', 'draft');
+            break;
+          case 'rejected':
+            query = query.eq('documents.status', 'rejected');
+            break;
+        }
+      }
+
+      // Apply Search Filter
+      if (filters?.search && filters.search.trim()) {
+        const term = filters.search.trim();
+        const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(term);
+
+        const searchClauses: string[] = [
+          `certificate_number.ilike.%${term}%`,
+          `user_details->>firstName.ilike.%${term}%`,
+          `user_details->>lastName.ilike.%${term}%`,
+          `partner_form->>firstName.ilike.%${term}%`,
+          `partner_form->>lastName.ilike.%${term}%`,
+          `user_details->>mobileNumber.ilike.%${term}%`,
+          `partner_form->>mobileNumber.ilike.%${term}%`,
+          `proxy_user_email.ilike.%${term}%`,
+        ];
+
+        const words = term.split(/\s+/).filter(Boolean);
+        if (words.length >= 2) {
+          const firstWord = words[0];
+          const lastWord = words.slice(1).join(' ');
+          searchClauses.push(`and(user_details->>firstName.ilike.%${firstWord}%,user_details->>lastName.ilike.%${lastWord}%)`);
+          searchClauses.push(`and(partner_form->>firstName.ilike.%${firstWord}%,partner_form->>lastName.ilike.%${lastWord}%)`);
+        }
+
+        if (isUUID) {
+          searchClauses.push(`id.eq.${term}`);
+        }
+
+        query = query.or(searchClauses.join(','));
+      }
+
+      return query
+        .order('created_at', { ascending: false })
+        .range(from, to);
+    };
+
+    let { data, error, count } = await buildQuery(true);
+    if (error && isDeletedAtMissingError(error)) {
+      const retry = await buildQuery(false);
+      data = retry.data;
+      error = retry.error;
+      count = retry.count;
     }
-
-    // Apply Search Filter
-    if (filters?.search && filters.search.trim()) {
-      const term = filters.search.trim();
-      const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(term);
-
-      const searchClauses: string[] = [
-        `certificate_number.ilike.%${term}%`,
-        `user_details->>firstName.ilike.%${term}%`,
-        `user_details->>lastName.ilike.%${term}%`,
-        `partner_form->>firstName.ilike.%${term}%`,
-        `partner_form->>lastName.ilike.%${term}%`,
-        `user_details->>mobileNumber.ilike.%${term}%`,
-        `partner_form->>mobileNumber.ilike.%${term}%`,
-        `proxy_user_email.ilike.%${term}%`,
-      ];
-
-      const words = term.split(/\s+/).filter(Boolean);
-      if (words.length >= 2) {
-        const firstWord = words[0];
-        const lastWord = words.slice(1).join(' ');
-        searchClauses.push(`and(user_details->>firstName.ilike.%${firstWord}%,user_details->>lastName.ilike.%${lastWord}%)`);
-        searchClauses.push(`and(partner_form->>firstName.ilike.%${firstWord}%,partner_form->>lastName.ilike.%${lastWord}%)`);
-      }
-
-      if (isUUID) {
-        searchClauses.push(`id.eq.${term}`);
-      }
-
-      query = query.or(searchClauses.join(','));
-    }
-
-    const { data, error, count } = await query
-      .order('created_at', { ascending: false })
-      .range(from, to);
 
     if (error) {
       throw new Error(error.message);
@@ -362,10 +377,20 @@ export const agentService = {
     pending: number;
     draft: number;
   }> {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('applications')
       .select('status, verified')
-      .eq('agent_id', agentId);
+      .eq('agent_id', agentId)
+      .is('deleted_at', null);
+
+    if (error && isDeletedAtMissingError(error)) {
+      const retry = await supabase
+        .from('applications')
+        .select('status, verified')
+        .eq('agent_id', agentId);
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       throw new Error(error.message);

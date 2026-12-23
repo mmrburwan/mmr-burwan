@@ -121,11 +121,21 @@ const CreateDivorceApplicationPage: React.FC<CreateDivorceApplicationPageProps> 
     setIsSearchingMarriage(true);
     try {
       const normalized = searchCertNumber.trim().toUpperCase().replace(/-/g, '');
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('applications')
         .select('*')
         .eq('certificate_number', normalized)
+        .is('deleted_at', null)
         .maybeSingle();
+      if (error?.code === '42703' && String(error.message || '').toLowerCase().includes('deleted_at')) {
+        const retry = await supabase
+          .from('applications')
+          .select('*')
+          .eq('certificate_number', normalized)
+          .maybeSingle();
+        data = retry.data;
+        error = retry.error;
+      }
 
       if (error || !data) {
         showToast('Marriage application not found for this certificate number', 'error');

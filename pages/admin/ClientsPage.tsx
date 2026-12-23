@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotification } from '../../contexts/NotificationContext';
-import { adminService } from '../../services/admin';
+import { adminService, TrashedApplicationItem } from '../../services/admin';
 import { certificateService } from '../../services/certificates';
 import { Application, CertificateDetails, Certificate, DivorceApplication } from '../../types';
 import Card from '../../components/ui/Card';
@@ -13,7 +13,7 @@ import VerifyApplicationModal from '../../components/admin/VerifyApplicationModa
 import DeleteApplicationModal from '../../components/admin/DeleteApplicationModal';
 import VerifyDivorceApplicationModal from '../../components/admin/VerifyDivorceApplicationModal';
 import { downloadDivorceCertificate, viewDivorceCertificate } from '../../utils/divorceCertificateGenerator';
-import { Users, Search, Eye, MessageSquare, FileCheck, CheckCircle, XCircle, ArrowLeft, FileText, Trash2, StickyNote, ChevronLeft, ChevronRight, Loader2, ShieldCheck, Briefcase, UserCheck, Layers, FileX } from 'lucide-react';
+import { Users, Search, Eye, MessageSquare, FileCheck, CheckCircle, XCircle, ArrowLeft, FileText, Trash2, StickyNote, ChevronLeft, ChevronRight, Loader2, ShieldCheck, Briefcase, UserCheck, Layers, FileX, RotateCcw, AlertTriangle, Lock, Clock } from 'lucide-react';
 import { safeFormatDateObject } from '../../utils/dateUtils';
 import { useDebounce } from '../../hooks/useDebounce';
 import { downloadCertificate, viewCertificate } from '../../utils/certificateGenerator';
@@ -75,13 +75,19 @@ const ClientsPage: React.FC = () => {
   const { user } = useAuth();
   const { showToast } = useNotification();
   const navigate = useNavigate();
-  type CreatorTabType = 'admin' | 'agent' | 'user' | 'all' | 'divorce';
+  type CreatorTabType = 'admin' | 'agent' | 'user' | 'all' | 'divorce' | 'trash';
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get('tab') as CreatorTabType;
   const [creatorFilter, setCreatorFilter] = useState<CreatorTabType>(
-    initialTab === 'divorce' ? 'divorce' : 'admin'
+    initialTab === 'divorce' || initialTab === 'trash' ? initialTab : 'admin'
   );
   const [divorceCount, setDivorceCount] = useState<number>(0);
+  const [trashCount, setTrashCount] = useState<number>(0);
+  const [trashItems, setTrashItems] = useState<TrashedApplicationItem[]>([]);
+  const [trashTypeFilter, setTrashTypeFilter] = useState<'all' | 'marriage' | 'divorce'>('all');
+  const [trashSchemaMissing, setTrashSchemaMissing] = useState<boolean>(false);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+  const hasPurgedTrashRef = React.useRef(false);
   const [creatorCounts, setCreatorCounts] = useState<{
     all: number;
     admin: number;
@@ -91,8 +97,8 @@ const ClientsPage: React.FC = () => {
 
   const handleTabChange = (tabId: CreatorTabType) => {
     setCreatorFilter(tabId);
-    if (tabId === 'divorce') {
-      setSearchParams({ tab: 'divorce' });
+    if (tabId === 'divorce' || tabId === 'trash') {
+      setSearchParams({ tab: tabId });
     } else {
       setSearchParams({});
     }
@@ -127,6 +133,9 @@ const ClientsPage: React.FC = () => {
     applicationId: string;
     groomName?: string;
     brideName?: string;
+    status?: string;
+    applicationType?: 'marriage' | 'divorce';
+    mode?: 'trash' | 'permanent';
   }>({
     isOpen: false,
     applicationId: '',
@@ -163,6 +172,36 @@ const ClientsPage: React.FC = () => {
     targetLimit: number = limit,
     targetCreator: CreatorTabType = creatorFilter
   ) => {
+    if (targetCreator === 'trash') {
+      setIsFetching(true);
+      try {
+        if (!hasPurgedTrashRef.current && user) {
+          hasPurgedTrashRef.current = true;
+          const purged = await adminService
+            .purgeExpiredTrashedApplications(user.id, user.name || user.email || 'Admin')
+            .catch(() => ({ purgedMarriage: 0, purgedDivorce: 0 }));
+          const totalPurged = purged.purgedMarriage + purged.purgedDivorce;
+          if (totalPurged > 0) {
+            showToast(`Auto-removed ${totalPurged} expired application(s) older than 30 days from Trash.`, 'info');
+          }
+        }
+        const { data: trashed, count, schemaMissing } = await adminService.getTrashedApplications(
+          targetPage,
+          targetLimit,
+          { search: debouncedSearchTerm, type: trashTypeFilter }
+        );
+        setTrashItems(trashed);
+        setTotalCount(count);
+        setTrashSchemaMissing(Boolean(schemaMissing));
+      } catch (error) {
+        console.error('Failed to load trashed applications:', error);
+        showToast('Failed to load trashed applications', 'error');
+      } finally {
+        setIsLoading(false);
+        setIsFetching(false);
+      }
+      return;
+    }
     if (targetCreator === 'divorce') {
       setIsFetching(true);
       try {
@@ -224,28 +263,35 @@ const ClientsPage: React.FC = () => {
       setIsLoading(false);
       setIsFetching(false);
     }
-  }, [page, limit, debouncedSearchTerm, verifiedFilter, creatorFilter, showToast]);
+  }, [page, limit, debouncedSearchTerm, verifiedFilter, creatorFilter, trashTypeFilter, user, showToast]);
 
   const loadCreatorCounts = useCallback(async () => {
     try {
       const counts = await adminService.getApplicationCreatorCounts();
       setCreatorCounts(counts);
-      const divorceStats = await adminService.getDivorceApplicationStats().catch(() => ({ total: 0 }));
+      const [divorceStats, trashCounts] = await Promise.all([
+        adminService.getDivorceApplicationStats().catch(() => ({ total: 0 })),
+        adminService.getTrashCounts().catch(() => ({ marriage: 0, divorce: 0, total: 0, schemaMissing: false })),
+      ]);
       setDivorceCount(divorceStats.total || 0);
+      setTrashCount(trashCounts.total || 0);
+      if (trashCounts.schemaMissing !== undefined) {
+        setTrashSchemaMissing(Boolean(trashCounts.schemaMissing));
+      }
     } catch (error) {
       console.error('Failed to load creator counts:', error);
     }
   }, []);
 
-  // Reset page to 1 whenever search, verifiedFilter, or creatorFilter changes
+  // Reset page to 1 whenever search, verifiedFilter, creatorFilter, or trashTypeFilter changes
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearchTerm, verifiedFilter, creatorFilter]);
+  }, [debouncedSearchTerm, verifiedFilter, creatorFilter, trashTypeFilter]);
 
-  // Load clients when page, limit, debouncedSearchTerm, verifiedFilter, or creatorFilter changes
+  // Load clients when page, limit, debouncedSearchTerm, verifiedFilter, creatorFilter, or trashTypeFilter changes
   useEffect(() => {
     loadClients(page, limit, creatorFilter);
-  }, [page, limit, debouncedSearchTerm, verifiedFilter, creatorFilter, loadClients]);
+  }, [page, limit, debouncedSearchTerm, verifiedFilter, creatorFilter, trashTypeFilter, loadClients]);
 
   // Load creator counts initially
   useEffect(() => {
@@ -322,18 +368,19 @@ const ClientsPage: React.FC = () => {
   const handleUpdateComment = async () => {
     if (!user) return;
     try {
+      const trimmedComment = commentModalState.comment.trim();
       if (creatorFilter === 'divorce') {
         await adminService.updateDivorceApplicationComment(
           commentModalState.applicationId,
-          commentModalState.comment,
+          trimmedComment,
           user.id,
           user.name || user.email
         );
-        setDivorceApplications(prev => prev.map(a => a.id === commentModalState.applicationId ? { ...a, adminComment: commentModalState.comment } : a));
+        setDivorceApplications(prev => prev.map(a => a.id === commentModalState.applicationId ? { ...a, adminComment: trimmedComment || undefined } : a));
       } else {
         await adminService.updateApplicationComment(
           commentModalState.applicationId,
-          commentModalState.comment,
+          trimmedComment,
           user.id,
           user.name || user.email
         );
@@ -343,18 +390,21 @@ const ClientsPage: React.FC = () => {
               ...c,
               application: {
                 ...c.application,
-                adminComment: commentModalState.comment,
+                adminComment: trimmedComment || undefined,
               },
             };
           }
           return c;
         }));
       }
-      showToast('Comment updated successfully', 'success');
+      showToast('Note updated successfully', 'success');
 
       setCommentModalState({ isOpen: false, applicationId: '', comment: '' });
+      if (verifiedFilter === 'noted' && !trimmedComment) {
+        await loadClients(page, limit, creatorFilter);
+      }
     } catch (error: any) {
-      showToast(error.message || 'Failed to update comment', 'error');
+      showToast(error.message || 'Failed to update note', 'error');
     }
   };
 
@@ -442,13 +492,25 @@ const ClientsPage: React.FC = () => {
   const handleDeleteApplication = async (applicationId: string) => {
     if (!user) return;
 
+    const targetType = deleteModalState.applicationType || (creatorFilter === 'divorce' ? 'divorce' : 'marriage');
+    const isPermanent = deleteModalState.mode === 'permanent';
+
     try {
-      if (creatorFilter === 'divorce') {
-        await adminService.deleteDivorceApplication(applicationId, user.id, user.name || user.email);
+      if (isPermanent) {
+        if (targetType === 'divorce') {
+          await adminService.permanentlyDeleteDivorceApplication(applicationId, user.id, user.name || user.email);
+        } else {
+          await adminService.permanentlyDeleteApplication(applicationId, user.id, user.name || user.email);
+        }
+        showToast('Application permanently deleted', 'success');
       } else {
-        await adminService.deleteApplication(applicationId, user.id, user.name || user.email);
+        if (targetType === 'divorce') {
+          await adminService.moveDivorceApplicationToTrash(applicationId, user.id, user.name || user.email);
+        } else {
+          await adminService.moveApplicationToTrash(applicationId, user.id, user.name || user.email);
+        }
+        showToast('Application moved to Trash (kept for 30 days)', 'success');
       }
-      showToast('Application deleted successfully', 'success');
       setDeleteModalState(prev => ({ ...prev, isOpen: false }));
       await loadClients(page, limit, creatorFilter);
       await loadCreatorCounts();
@@ -456,6 +518,29 @@ const ClientsPage: React.FC = () => {
       showToast(error.message || 'Failed to delete application', 'error');
       throw error;
     }
+  };
+
+  const handleRestoreApplication = async (item: TrashedApplicationItem) => {
+    if (!user) return;
+    setRestoringId(item.id);
+    try {
+      if (item.kind === 'divorce') {
+        await adminService.restoreDivorceApplication(item.id, user.id, user.name || user.email);
+      } else {
+        await adminService.restoreApplication(item.id, user.id, user.name || user.email);
+      }
+      showToast('Application restored successfully', 'success');
+      await loadClients(page, limit, 'trash');
+      await loadCreatorCounts();
+    } catch (error: any) {
+      showToast(error.message || 'Failed to restore application', 'error');
+    } finally {
+      setRestoringId(null);
+    }
+  };
+
+  const handleBlockedDelete = () => {
+    showToast('Cannot delete a verified application. Please unverify it first.', 'error');
   };
 
   const totalPages = Math.max(1, Math.ceil(totalCount / limit));
@@ -570,6 +655,14 @@ const ClientsPage: React.FC = () => {
         badgeColor: creatorFilter === 'divorce' ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-gray-200/70 text-gray-700',
         description: 'Applications registered for divorce verification and certificate issuance',
       },
+      {
+        id: 'trash',
+        label: 'Trash',
+        icon: <Trash2 size={16} className={creatorFilter === 'trash' ? 'text-red-600' : 'text-gray-400'} />,
+        count: trashCount,
+        badgeColor: creatorFilter === 'trash' ? 'bg-red-100 text-red-800 border border-red-200' : 'bg-gray-200/70 text-gray-700',
+        description: 'Deleted applications stored for 30 days before permanent deletion',
+      },
     ];
 
   if (isLoading) {
@@ -632,7 +725,7 @@ const ClientsPage: React.FC = () => {
         <div className="bg-white border border-slate-200/90 border-t-0 rounded-b-2xl p-3 sm:p-4 lg:p-5 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100">
             <div className="flex items-center gap-2">
-              <span className={`w-2 h-2 rounded-full ${creatorFilter === 'divorce' ? 'bg-rose-500' : 'bg-gold-500'} animate-pulse`}></span>
+              <span className={`w-2 h-2 rounded-full ${creatorFilter === 'trash' ? 'bg-red-500' : creatorFilter === 'divorce' ? 'bg-rose-500' : 'bg-gold-500'} animate-pulse`}></span>
               <p className="text-xs text-gray-600 font-medium">
                 {tabs.find(t => t.id === creatorFilter)?.description}
               </p>
@@ -649,7 +742,9 @@ const ClientsPage: React.FC = () => {
             <div className="flex-1 min-w-0">
               <Input
                 placeholder={
-                  creatorFilter === 'divorce'
+                  creatorFilter === 'trash'
+                    ? "Search trashed applications by name, email, phone, ID or note..."
+                    : creatorFilter === 'divorce'
                     ? "Search by husband/wife name, email, phone or certificate..."
                     : "Search by groom/bride name, email or phone..."
                 }
@@ -658,22 +753,59 @@ const ClientsPage: React.FC = () => {
                 leftIcon={<Search size={16} className="sm:w-5 sm:h-5" />}
               />
             </div>
-            <select
-              value={verifiedFilter}
-              onChange={(e) => setVerifiedFilter(e.target.value)}
-              className="px-3 sm:px-4 py-2 sm:py-2.5 lg:py-3 rounded-lg sm:rounded-xl border border-gray-200 focus:border-gold-500 focus:ring-2 focus:ring-gold-500 focus:outline-none text-xs sm:text-sm w-full sm:w-auto bg-white"
-            >
-              <option value="all">All Verification</option>
-              <option value="verified">Verified</option>
-              <option value="unverified">Unverified</option>
-              {creatorFilter !== 'divorce' && <option value="rejected">Rejected Documents</option>}
-              <option value="draft">Draft</option>
-            </select>
+            {creatorFilter === 'trash' ? (
+              <select
+                value={trashTypeFilter}
+                onChange={(e) => setTrashTypeFilter(e.target.value as 'all' | 'marriage' | 'divorce')}
+                className="px-3 sm:px-4 py-2 sm:py-2.5 lg:py-3 rounded-lg sm:rounded-xl border border-gray-200 focus:border-gold-500 focus:ring-2 focus:ring-gold-500 focus:outline-none text-xs sm:text-sm w-full sm:w-auto bg-white"
+              >
+                <option value="all">All Deleted</option>
+                <option value="marriage">Marriage Applications</option>
+                <option value="divorce">Divorce Applications</option>
+              </select>
+            ) : (
+              <select
+                value={verifiedFilter}
+                onChange={(e) => setVerifiedFilter(e.target.value)}
+                className="px-3 sm:px-4 py-2 sm:py-2.5 lg:py-3 rounded-lg sm:rounded-xl border border-gray-200 focus:border-gold-500 focus:ring-2 focus:ring-gold-500 focus:outline-none text-xs sm:text-sm w-full sm:w-auto bg-white"
+              >
+                <option value="all">All Verification</option>
+                <option value="verified">Verified</option>
+                <option value="unverified">Unverified</option>
+                {creatorFilter !== 'divorce' && <option value="rejected">Rejected Documents</option>}
+                <option value="draft">Draft</option>
+                <option value="noted">Noted</option>
+              </select>
+            )}
           </div>
         </div>
       </div>
 
       <Card className="p-3 sm:p-4 lg:p-6">
+        {creatorFilter === 'trash' && (
+          <div className={`mb-4 rounded-xl border p-3 sm:p-4 text-xs sm:text-sm ${trashSchemaMissing ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-red-50/70 border-red-200 text-red-900'}`}>
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle size={18} className={`${trashSchemaMissing ? 'text-amber-600' : 'text-red-600'} shrink-0 mt-0.5`} />
+              <div className="space-y-1">
+                {trashSchemaMissing ? (
+                  <>
+                    <p className="font-semibold">Database setup required for 30-day Trash</p>
+                    <p className="text-xs leading-relaxed">
+                      Please run the SQL migration file <code className="px-1.5 py-0.5 bg-amber-100 rounded font-mono">supabase/trash_applications.sql</code> in your Supabase SQL Editor to enable moving deleted applications to Trash, restoring them, and automatic 30-day retention.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-semibold">30-Day Trash Retention Policy</p>
+                    <p className="text-xs leading-relaxed">
+                      Deleted unverified applications are stored here for <strong>30 days</strong> before automatic permanent removal. You can restore an application anytime within 30 days or permanently delete it using captcha verification.
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
         {isFetching && (
           <div className="flex items-center justify-center py-2 mb-3 text-xs text-gold-700 bg-gold-50/80 rounded-lg animate-pulse">
             <Loader2 size={14} className="animate-spin mr-1.5" />
@@ -682,7 +814,89 @@ const ClientsPage: React.FC = () => {
         )}
         {/* Mobile Card View */}
         <div className={`block sm:hidden space-y-3 transition-opacity ${isFetching ? 'opacity-60' : ''}`}>
-          {creatorFilter === 'divorce' ? (
+          {creatorFilter === 'trash' ? (
+            trashItems.map((item) => {
+              const isExpiringSoon = item.daysRemaining <= 7;
+              return (
+                <Card key={`${item.kind}-${item.id}`} className="p-4 border border-red-100 bg-red-50/20 shadow-sm space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-col gap-1">
+                      <span className={`inline-flex items-center gap-1 w-fit px-2 py-0.5 rounded-full text-[10px] font-semibold border ${item.kind === 'divorce' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-blue-50 text-blue-700 border-blue-200'}`}>
+                        {item.kind === 'divorce' ? <FileX size={11} /> : <FileText size={11} />}
+                        {item.kind === 'divorce' ? 'Divorce' : 'Marriage'}
+                      </span>
+                      {getStatusBadge(item.status)}
+                    </div>
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${isExpiringSoon ? 'bg-red-100 text-red-700 border-red-300' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
+                      <Clock size={11} />
+                      {item.daysRemaining === 0 ? 'Expires today' : `${item.daysRemaining}d left`}
+                    </span>
+                  </div>
+
+                  {item.adminComment && (
+                    <div className="bg-amber-50 border border-amber-200/60 rounded-xl p-2.5">
+                      <div className="flex items-start gap-2">
+                        <StickyNote size={12} className="text-amber-700 fill-amber-300/50 mt-0.5 shrink-0" />
+                        <p className="text-xs text-amber-900 font-medium">{item.adminComment}</p>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2 bg-white rounded-xl p-2.5 border border-gray-100">
+                    <div className="min-w-0">
+                      <p className="text-[9px] text-gray-500 uppercase tracking-wide mb-0.5">{item.kind === 'divorce' ? 'Husband' : 'Groom'}</p>
+                      <p className="text-xs font-semibold text-gray-900 truncate">🤵 {item.primaryName}</p>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[9px] text-gray-500 uppercase tracking-wide mb-0.5">{item.kind === 'divorce' ? 'Wife' : 'Bride'}</p>
+                      <p className="text-xs font-semibold text-gray-900 truncate">👰 {item.secondaryName}</p>
+                    </div>
+                  </div>
+
+                  <div className="text-[11px] text-gray-600 space-y-1 bg-white/80 rounded-lg p-2.5 border border-gray-100">
+                    <p className="truncate"><span className="text-gray-400">Email:</span> {item.email}</p>
+                    <p><span className="text-gray-400">Deleted:</span> {safeFormatDateObject(new Date(item.deletedAt), 'dd-MM-yyyy hh:mm a')}</p>
+                    {item.deletedByName && (
+                      <p><span className="text-gray-400">By:</span> {item.deletedByName}</p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-100">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={restoringId === item.id}
+                      isLoading={restoringId === item.id}
+                      className="!text-[11px] !px-3 !py-1.5 !rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex-1"
+                      onClick={() => handleRestoreApplication(item)}
+                    >
+                      <RotateCcw size={14} className="mr-1" />
+                      Restore
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="!text-[11px] !px-3 !py-1.5 !rounded-lg bg-red-50 hover:bg-red-100 text-red-600 flex-1"
+                      onClick={() => {
+                        setDeleteModalState({
+                          isOpen: true,
+                          applicationId: item.id,
+                          groomName: item.primaryName,
+                          brideName: item.secondaryName,
+                          status: item.status,
+                          applicationType: item.kind,
+                          mode: 'permanent',
+                        });
+                      }}
+                    >
+                      <Trash2 size={14} className="mr-1" />
+                      Delete Forever
+                    </Button>
+                  </div>
+                </Card>
+              );
+            })
+          ) : creatorFilter === 'divorce' ? (
             divorceApplications.map((app) => {
               const husbandName = app.userDetails
                 ? `${app.userDetails.firstName}${app.userDetails.lastName ? ' ' + app.userDetails.lastName : ''}`
@@ -865,7 +1079,7 @@ const ClientsPage: React.FC = () => {
                           Verify
                         </Button>
                       )}
-                      {app.status === 'draft' && (
+                      {!app.verified ? (
                         <Button
                           variant="ghost"
                           size="sm"
@@ -876,10 +1090,24 @@ const ClientsPage: React.FC = () => {
                               applicationId: app.id,
                               groomName: husbandName,
                               brideName: wifeName,
+                              status: app.status,
+                              applicationType: 'divorce',
+                              mode: 'trash',
                             });
                           }}
                         >
                           <Trash2 size={14} className="mr-1" />
+                          Delete
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="!text-[11px] !px-3 !py-1.5 !rounded-lg bg-gray-100 text-gray-400 hover:bg-gray-200/70 flex-1"
+                          onClick={handleBlockedDelete}
+                          title="Unverify this application first before deleting"
+                        >
+                          <Lock size={13} className="mr-1" />
                           Delete
                         </Button>
                       )}
@@ -1117,31 +1345,45 @@ const ClientsPage: React.FC = () => {
                           )}
                         </>
                       )}
-                      {client.application && client.application.status === 'draft' && (
+                      {client.application && (!client.application.verified ? (
                         <Button
                           variant="ghost"
                           size="sm"
                           className="!text-[11px] !px-3 !py-1.5 !rounded-lg bg-red-50 hover:bg-red-100 text-red-600 flex-1"
                           onClick={() => {
-                            const groomName = client.application?.userDetails
+                            const gName = client.application?.userDetails
                               ? `${client.application.userDetails.firstName}${client.application.userDetails.lastName ? ' ' + client.application.userDetails.lastName : ''}`
                               : undefined;
-                            const brideName = client.application?.partnerForm
+                            const bName = client.application?.partnerForm
                               ? `${client.application.partnerForm.firstName}${client.application.partnerForm.lastName ? ' ' + client.application.partnerForm.lastName : ''}`
                               : undefined;
 
                             setDeleteModalState({
                               isOpen: true,
                               applicationId: client.application!.id,
-                              groomName,
-                              brideName,
+                              groomName: gName,
+                              brideName: bName,
+                              status: client.application!.status,
+                              applicationType: 'marriage',
+                              mode: 'trash',
                             });
                           }}
                         >
                           <Trash2 size={14} className="mr-1" />
                           Delete
                         </Button>
-                      )}
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="!text-[11px] !px-3 !py-1.5 !rounded-lg bg-gray-100 text-gray-400 hover:bg-gray-200/70 flex-1"
+                          onClick={handleBlockedDelete}
+                          title="Unverify this application first before deleting"
+                        >
+                          <Lock size={13} className="mr-1" />
+                          Delete
+                        </Button>
+                      ))}
                     </div>
                   </div>
                 </Card>
@@ -1154,17 +1396,122 @@ const ClientsPage: React.FC = () => {
         <div className={`hidden sm:block overflow-x-auto transition-opacity ${isFetching ? 'opacity-60' : ''}`}>
           <table className="w-full">
             <thead>
-              <tr className="border-b border-gray-200">
-                <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">{creatorFilter === 'divorce' ? 'Husband & Wife' : 'Groom & Bride'}</th>
-                <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Phone & Email</th>
-                <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Source</th>
-                <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Status</th>
-                <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Actions</th>
-                <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Last Updated</th>
-              </tr>
+              {creatorFilter === 'trash' ? (
+                <tr className="border-b border-gray-200">
+                  <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Applicant Details</th>
+                  <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Phone & Email</th>
+                  <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Type & Status</th>
+                  <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Deleted On</th>
+                  <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Expires In</th>
+                  <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Actions</th>
+                </tr>
+              ) : (
+                <tr className="border-b border-gray-200">
+                  <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">{creatorFilter === 'divorce' ? 'Husband & Wife' : 'Groom & Bride'}</th>
+                  <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Phone & Email</th>
+                  <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Source</th>
+                  <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Status</th>
+                  <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Actions</th>
+                  <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[10px] sm:text-xs lg:text-sm font-semibold text-gray-700">Last Updated</th>
+                </tr>
+              )}
             </thead>
             <tbody>
-              {creatorFilter === 'divorce' ? (
+              {creatorFilter === 'trash' ? (
+                trashItems.map((item) => {
+                  const isExpiringSoon = item.daysRemaining <= 7;
+                  return (
+                    <tr key={`${item.kind}-${item.id}`} className="border-b border-gray-100 hover:bg-red-50/30">
+                      <td className="py-2 sm:py-3 lg:py-4 px-2 sm:px-4">
+                        <div className="flex flex-col">
+                          {item.adminComment && (
+                            <div className="mb-1.5 flex items-start gap-1.5 p-1.5 bg-amber-50/80 border border-amber-200/60 rounded-md shadow-sm w-fit max-w-[240px]">
+                              <StickyNote size={11} className="mt-0.5 text-amber-600 fill-amber-100 flex-shrink-0" />
+                              <span className="text-[10px] text-amber-900 font-medium line-clamp-2 leading-tight" title={item.adminComment}>
+                                {item.adminComment}
+                              </span>
+                            </div>
+                          )}
+                          <span className="font-medium text-[10px] sm:text-xs lg:text-sm text-gray-900 truncate">🤵 {item.primaryName}</span>
+                          <span className="font-medium text-[10px] sm:text-xs lg:text-sm text-gray-900 truncate">👰 {item.secondaryName}</span>
+                          <span className="text-[9px] font-mono text-gray-400 mt-0.5 truncate max-w-[220px]" title={item.id}>{item.id}</span>
+                        </div>
+                      </td>
+                      <td className="py-2 sm:py-3 lg:py-4 px-2 sm:px-4">
+                        <div className="flex flex-col text-[10px] sm:text-xs lg:text-sm text-gray-600 gap-1">
+                          <span className="font-medium">🤵 {item.primaryPhone}</span>
+                          <span className="font-medium">👰 {item.secondaryPhone}</span>
+                          <span className="truncate text-[9px] sm:text-[10px] lg:text-xs text-gray-500">📧 {item.email}</span>
+                        </div>
+                      </td>
+                      <td className="py-2 sm:py-3 lg:py-4 px-2 sm:px-4">
+                        <div className="flex flex-col items-start gap-1.5">
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold border ${item.kind === 'divorce' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-blue-50 text-blue-700 border-blue-200'}`}>
+                            {item.kind === 'divorce' ? <FileX size={11} /> : <FileText size={11} />}
+                            {item.kind === 'divorce' ? 'Divorce' : 'Marriage'}
+                          </span>
+                          {getStatusBadge(item.status)}
+                        </div>
+                      </td>
+                      <td className="py-2 sm:py-3 lg:py-4 px-2 sm:px-4 text-[10px] sm:text-xs text-gray-600">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-medium text-gray-800">
+                            {safeFormatDateObject(new Date(item.deletedAt), 'dd-MM-yyyy')}
+                          </span>
+                          <span className="text-[10px] text-gray-500">
+                            {safeFormatDateObject(new Date(item.deletedAt), 'hh:mm a')}
+                          </span>
+                          {item.deletedByName && (
+                            <span className="text-[10px] text-gray-500 truncate max-w-[140px]" title={item.deletedByName}>
+                              by {item.deletedByName}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-2 sm:py-3 lg:py-4 px-2 sm:px-4">
+                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] sm:text-xs font-semibold border ${isExpiringSoon ? 'bg-red-100 text-red-700 border-red-300' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
+                          <Clock size={12} />
+                          {item.daysRemaining === 0 ? 'Expires today' : `${item.daysRemaining} day${item.daysRemaining === 1 ? '' : 's'} left`}
+                        </span>
+                      </td>
+                      <td className="py-2 sm:py-3 lg:py-4 px-2 sm:px-4">
+                        <div className="flex flex-wrap gap-1.5">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={restoringId === item.id}
+                            isLoading={restoringId === item.id}
+                            className="!text-[10px] sm:!text-xs !px-2 text-emerald-700 hover:bg-emerald-50 border border-emerald-200/70"
+                            onClick={() => handleRestoreApplication(item)}
+                          >
+                            <RotateCcw size={12} className="sm:w-4 sm:h-4 mr-1" />
+                            Restore
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="!text-[10px] sm:!text-xs !px-2 text-red-600 hover:bg-red-50 border border-red-200/70"
+                            onClick={() => {
+                              setDeleteModalState({
+                                isOpen: true,
+                                applicationId: item.id,
+                                groomName: item.primaryName,
+                                brideName: item.secondaryName,
+                                status: item.status,
+                                applicationType: item.kind,
+                                mode: 'permanent',
+                              });
+                            }}
+                          >
+                            <Trash2 size={12} className="sm:w-4 sm:h-4 mr-1" />
+                            Delete Forever
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : creatorFilter === 'divorce' ? (
                 divorceApplications.map((app) => {
                   const husbandName = app.userDetails
                     ? `${app.userDetails.firstName}${app.userDetails.lastName ? ' ' + app.userDetails.lastName : ''}`
@@ -1314,7 +1661,7 @@ const ClientsPage: React.FC = () => {
                               <span className="hidden sm:inline">Verify</span>
                             </Button>
                           )}
-                          {app.status === 'draft' && (
+                          {!app.verified ? (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -1325,10 +1672,25 @@ const ClientsPage: React.FC = () => {
                                   applicationId: app.id,
                                   groomName: husbandName,
                                   brideName: wifeName,
+                                  status: app.status,
+                                  applicationType: 'divorce',
+                                  mode: 'trash',
                                 });
                               }}
+                              title="Move to Trash (30 days)"
                             >
                               <Trash2 size={12} className="sm:w-4 sm:h-4 mr-0.5 sm:mr-1" />
+                              <span className="hidden sm:inline">Delete</span>
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="!text-[10px] sm:!text-xs !px-1.5 sm:!px-2 text-gray-400 hover:bg-gray-100"
+                              onClick={handleBlockedDelete}
+                              title="Unverify this application first before deleting"
+                            >
+                              <Lock size={12} className="sm:w-3.5 sm:h-3.5 mr-0.5 sm:mr-1" />
                               <span className="hidden sm:inline">Delete</span>
                             </Button>
                           )}
@@ -1525,32 +1887,46 @@ const ClientsPage: React.FC = () => {
                               )}
                             </>
                           )}
-                          {client.application && client.application.status === 'draft' && (
+                          {client.application && (!client.application.verified ? (
                             <Button
                               variant="ghost"
                               size="sm"
                               className="!text-[10px] sm:!text-xs !px-1.5 sm:!px-2 text-red-600 hover:bg-red-50"
                               onClick={() => {
-                                const groomName = client.application?.userDetails
+                                const gName = client.application?.userDetails
                                   ? `${client.application.userDetails.firstName}${client.application.userDetails.lastName ? ' ' + client.application.userDetails.lastName : ''}`
                                   : undefined;
-                                const brideName = client.application?.partnerForm
+                                const bName = client.application?.partnerForm
                                   ? `${client.application.partnerForm.firstName}${client.application.partnerForm.lastName ? ' ' + client.application.partnerForm.lastName : ''}`
                                   : undefined;
 
                                 setDeleteModalState({
                                   isOpen: true,
                                   applicationId: client.application!.id,
-                                  groomName,
-                                  brideName,
+                                  groomName: gName,
+                                  brideName: bName,
+                                  status: client.application!.status,
+                                  applicationType: 'marriage',
+                                  mode: 'trash',
                                 });
                               }}
-                              title="Delete Draft"
+                              title="Move to Trash (30 days)"
                             >
                               <Trash2 size={12} className="sm:w-4 sm:h-4 mr-0.5 sm:mr-1" />
                               <span className="hidden sm:inline">Delete</span>
                             </Button>
-                          )}
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="!text-[10px] sm:!text-xs !px-1.5 sm:!px-2 text-gray-400 hover:bg-gray-100"
+                              onClick={handleBlockedDelete}
+                              title="Unverify this application first before deleting"
+                            >
+                              <Lock size={12} className="sm:w-3.5 sm:h-3.5 mr-0.5 sm:mr-1" />
+                              <span className="hidden sm:inline">Delete</span>
+                            </Button>
+                          ))}
                         </div>
                       </td>
 
@@ -1568,11 +1944,19 @@ const ClientsPage: React.FC = () => {
           </table>
         </div>
 
-        {((creatorFilter === 'divorce' && divorceApplications.length === 0) || (creatorFilter !== 'divorce' && clients.length === 0)) && (
+        {((creatorFilter === 'trash' && trashItems.length === 0) || (creatorFilter === 'divorce' && divorceApplications.length === 0) || (creatorFilter !== 'divorce' && creatorFilter !== 'trash' && clients.length === 0)) && (
           <div className="text-center py-6 sm:py-8 lg:py-12">
-            <Users size={32} className="sm:w-12 sm:h-12 text-gray-300 mx-auto mb-2 sm:mb-3 lg:mb-4" />
+            {creatorFilter === 'trash' ? (
+              <Trash2 size={32} className="sm:w-12 sm:h-12 text-gray-300 mx-auto mb-2 sm:mb-3 lg:mb-4" />
+            ) : (
+              <Users size={32} className="sm:w-12 sm:h-12 text-gray-300 mx-auto mb-2 sm:mb-3 lg:mb-4" />
+            )}
             <p className="text-xs sm:text-sm text-gray-500">
-              {creatorFilter === 'divorce' ? 'No divorce applications found' : 'No clients found'}
+              {creatorFilter === 'trash'
+                ? 'Trash is empty'
+                : creatorFilter === 'divorce'
+                ? 'No divorce applications found'
+                : 'No clients found'}
             </p>
           </div>
         )}
@@ -1730,6 +2114,10 @@ const ClientsPage: React.FC = () => {
         applicationId={deleteModalState.applicationId}
         groomName={deleteModalState.groomName}
         brideName={deleteModalState.brideName}
+        status={deleteModalState.status}
+        applicationType={deleteModalState.applicationType}
+        mode={deleteModalState.mode || 'trash'}
+        requireCaptcha={true}
       />
     </div>
   );

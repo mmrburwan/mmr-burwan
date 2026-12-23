@@ -13,7 +13,8 @@ import Badge from '../../components/ui/Badge';
 import Input from '../../components/ui/Input';
 import VerifyApplicationModal from '../../components/admin/VerifyApplicationModal';
 import RejectDocumentModal from '../../components/admin/RejectDocumentModal';
-import { ArrowLeft, FileText, CheckCircle, X, Eye, Edit2, Save, XCircle, Download, Copy, Check, Upload } from 'lucide-react';
+import DeleteApplicationModal from '../../components/admin/DeleteApplicationModal';
+import { ArrowLeft, FileText, CheckCircle, X, Eye, Edit2, Save, XCircle, Download, Copy, Check, Upload, Trash2, RotateCcw, AlertTriangle, Lock } from 'lucide-react';
 import { safeFormatDate, calculateAge, calculateDetailedAge } from '../../utils/dateUtils';
 import { formatAadhaar, handleAadhaarInput } from '../../utils/formatUtils';
 import ImageCropModal from '../../components/ui/ImageCropModal';
@@ -33,6 +34,9 @@ const ApplicationDetailsPage: React.FC = () => {
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [isProcessingDoc, setIsProcessingDoc] = useState<string | null>(null);
   const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isUnverifying, setIsUnverifying] = useState(false);
+  const [isRestoring, setIsRestoring] = useState(false);
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(null);
   const [userEmail, setUserEmail] = useState<string | undefined>(undefined);
@@ -319,6 +323,60 @@ const ApplicationDetailsPage: React.FC = () => {
     return mimeType === 'application/pdf';
   };
 
+  const handleUnverifyApplication = async () => {
+    if (!application || !user) return;
+    if (!window.confirm('Are you sure you want to unverify this application? The associated certificate record will be removed.')) {
+      return;
+    }
+    setIsUnverifying(true);
+    try {
+      const updated = await adminService.unverifyApplication(
+        application.id,
+        user.id,
+        user.name || user.email || 'Admin User'
+      );
+      setApplication(updated);
+      showToast('Application unverified successfully', 'success');
+    } catch (error: any) {
+      showToast(error.message || 'Failed to unverify application', 'error');
+    } finally {
+      setIsUnverifying(false);
+    }
+  };
+
+  const handleDeleteApplication = async () => {
+    if (!application || !user) return;
+    try {
+      if (application.deletedAt) {
+        await adminService.permanentlyDeleteApplication(application.id, user.id, user.name || user.email || 'Admin');
+        showToast('Application permanently deleted', 'success');
+        navigate('/admin/clients?tab=trash');
+      } else {
+        await adminService.moveApplicationToTrash(application.id, user.id, user.name || user.email || 'Admin');
+        showToast('Application moved to Trash (kept for 30 days)', 'success');
+        navigate('/admin/clients');
+      }
+    } catch (error: any) {
+      showToast(error.message || 'Failed to delete application', 'error');
+      throw error;
+    }
+  };
+
+  const handleRestoreApplication = async () => {
+    if (!application || !user) return;
+    setIsRestoring(true);
+    try {
+      await adminService.restoreApplication(application.id, user.id, user.name || user.email || 'Admin');
+      const refreshed = await applicationService.getApplicationById(application.id);
+      if (refreshed) setApplication(refreshed);
+      showToast('Application restored successfully', 'success');
+    } catch (error: any) {
+      showToast(error.message || 'Failed to restore application', 'error');
+    } finally {
+      setIsRestoring(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -408,7 +466,7 @@ const ApplicationDetailsPage: React.FC = () => {
                 {application.verified ? 'Verified' : 'Unverified'}
               </Badge>
             )}
-            {!application.verified && (() => {
+            {!application.verified && !application.deletedAt && (() => {
               // Check for rejected documents that haven't been re-uploaded
               const rejectedDocuments = documents.filter(
                 (doc) => doc.status === 'rejected' && !doc.isReuploaded
@@ -463,6 +521,40 @@ const ApplicationDetailsPage: React.FC = () => {
                 </Button>
               );
             })()}
+            {application.verified && !application.deletedAt && (
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={handleUnverifyApplication}
+                isLoading={isUnverifying}
+                className="!text-xs sm:!text-sm !px-2 sm:!px-3"
+              >
+                <XCircle size={14} className="sm:w-4 sm:h-4 mr-1 sm:mr-2" />
+                Unverify
+              </Button>
+            )}
+            {!application.verified ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsDeleteModalOpen(true)}
+                className="!text-xs sm:!text-sm !px-2 sm:!px-3 !text-red-600 !border-red-200 hover:!bg-red-50"
+              >
+                <Trash2 size={14} className="sm:w-4 sm:h-4 mr-1 sm:mr-2" />
+                <span>{application.deletedAt ? 'Delete Forever' : 'Delete'}</span>
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => showToast('Cannot delete a verified application. Please unverify it first.', 'error')}
+                className="!text-xs sm:!text-sm !px-2 sm:!px-3 !text-gray-400 !border-gray-200 hover:!bg-gray-50"
+                title="Unverify this application first before deleting"
+              >
+                <Lock size={14} className="sm:w-4 sm:h-4 mr-1 sm:mr-2" />
+                <span>Delete</span>
+              </Button>
+            )}
             {application.verified && application.certificateNumber && (
               <div className="text-[10px] sm:text-xs lg:text-sm text-gray-600">
                 <p className="truncate">Certificate: {application.certificateNumber}</p>
@@ -485,6 +577,32 @@ const ApplicationDetailsPage: React.FC = () => {
       </div>
 
       <div className="space-y-3 sm:space-y-4 lg:space-y-6">
+        {application.deletedAt && (
+          <Card className="p-3 sm:p-4 bg-red-50 border-red-200">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 text-red-900">
+                <AlertTriangle size={18} className="text-red-600 shrink-0 mt-0.5" />
+                <div className="text-xs sm:text-sm">
+                  <p className="font-semibold">This application is in Trash</p>
+                  <p className="text-red-800/90">
+                    Deleted on {safeFormatDate(application.deletedAt, 'dd-MM-yyyy')}
+                    {application.deletedByName ? ` by ${application.deletedByName}` : ''}. It will be permanently removed after 30 days.
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={handleRestoreApplication}
+                isLoading={isRestoring}
+                className="!bg-emerald-600 hover:!bg-emerald-700 !border-emerald-600 shrink-0"
+              >
+                <RotateCcw size={14} className="mr-1.5" />
+                Restore Application
+              </Button>
+            </div>
+          </Card>
+        )}
         {/* Proxy Application Info */}
         {application.isProxyApplication && (
           <Card className="p-3 sm:p-4 lg:p-6 bg-blue-50 border-blue-200">
@@ -2104,6 +2222,20 @@ const ApplicationDetailsPage: React.FC = () => {
         imageFile={pendingCropFile?.file || null}
         onCropComplete={handleCropComplete}
         onSkip={handleCropSkip}
+      />
+
+      {/* Delete Application Confirmation Modal */}
+      <DeleteApplicationModal
+        isOpen={isDeleteModalOpen}
+        onClose={() => setIsDeleteModalOpen(false)}
+        onConfirm={handleDeleteApplication}
+        applicationId={application.id}
+        groomName={userDetails?.firstName ? `${userDetails.firstName}${userDetails.lastName ? ' ' + userDetails.lastName : ''}` : undefined}
+        brideName={partnerForm?.firstName ? `${partnerForm.firstName}${partnerForm.lastName ? ' ' + partnerForm.lastName : ''}` : undefined}
+        status={application.status}
+        applicationType="marriage"
+        mode={application.deletedAt ? 'permanent' : 'trash'}
+        requireCaptcha={true}
       />
     </div>
   );

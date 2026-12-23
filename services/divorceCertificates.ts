@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { storage } from '../lib/storage';
 import { DivorceCertificate } from '../types';
+import { isDeletedAtMissingError } from '../utils/trashUtils';
 
 export const divorceCertificateService = {
   async getDivorceCertificate(userId: string): Promise<DivorceCertificate | null> {
@@ -53,16 +54,38 @@ export const divorceCertificateService = {
       .select('*')
       .ilike('certificate_number', normalizedCertNumber)
       .eq('verified', true)
+      .is('deleted_at', null)
       .maybeSingle();
+
+    if (appError && isDeletedAtMissingError(appError)) {
+      const retry = await supabase
+        .from('divorce_applications')
+        .select('*')
+        .ilike('certificate_number', normalizedCertNumber)
+        .eq('verified', true)
+        .maybeSingle();
+      application = retry.data;
+      appError = retry.error;
+    }
 
     // 2. If not found and input differs, try rawNumber
     if (!application && rawNumber !== normalizedCertNumber) {
-      const { data: fallbackApp } = await supabase
+      let { data: fallbackApp, error: fallbackErr } = await supabase
         .from('divorce_applications')
         .select('*')
         .ilike('certificate_number', rawNumber)
         .eq('verified', true)
+        .is('deleted_at', null)
         .maybeSingle();
+      if (fallbackErr && isDeletedAtMissingError(fallbackErr)) {
+        const retry = await supabase
+          .from('divorce_applications')
+          .select('*')
+          .ilike('certificate_number', rawNumber)
+          .eq('verified', true)
+          .maybeSingle();
+        fallbackApp = retry.data;
+      }
       if (fallbackApp) {
         application = fallbackApp;
       }
@@ -78,12 +101,22 @@ export const divorceCertificateService = {
         .maybeSingle();
 
       if (cert?.divorce_application_id) {
-        const { data: appFromCert } = await supabase
+        let { data: appFromCert, error: certAppErr } = await supabase
           .from('divorce_applications')
           .select('*')
           .eq('id', cert.divorce_application_id)
           .eq('verified', true)
+          .is('deleted_at', null)
           .maybeSingle();
+        if (certAppErr && isDeletedAtMissingError(certAppErr)) {
+          const retry = await supabase
+            .from('divorce_applications')
+            .select('*')
+            .eq('id', cert.divorce_application_id)
+            .eq('verified', true)
+            .maybeSingle();
+          appFromCert = retry.data;
+        }
         if (appFromCert) {
           application = appFromCert;
         }

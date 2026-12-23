@@ -941,6 +941,7 @@ const AgentClientsPage: React.FC = () => {
         applicationId={deleteModalState.applicationId}
         groomName={deleteModalState.groomName}
         brideName={deleteModalState.brideName}
+        requireCaptcha={false}
       />
     </div>
   );

@@ -15,6 +15,7 @@ import ApplicationFormContent from '../../components/application/ApplicationForm
 import DivorceFormContent from '../../components/divorce/DivorceFormContent';
 import AdminApplicationSuccessModal from '../../components/admin/AdminApplicationSuccessModal';
 import SelectCertificateNumberModal from '../../components/admin/SelectCertificateNumberModal';
+import DeleteApplicationModal from '../../components/admin/DeleteApplicationModal';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
@@ -269,6 +270,20 @@ const CreateApplicationPage: React.FC = () => {
   const [selectedCertificateNumber, setSelectedCertificateNumber] = useState<string | null>(null);
   const [certificateEmailTrigger, setCertificateEmailTrigger] = useState(0);
 
+  // Delete Pending Application Modal State (with 4-digit captcha)
+  const [deleteModalState, setDeleteModalState] = useState<{
+    isOpen: boolean;
+    applicationId: string;
+    groomName?: string;
+    brideName?: string;
+    status?: string;
+    applicationType: 'marriage' | 'divorce';
+  }>({
+    isOpen: false,
+    applicationId: '',
+    applicationType: 'marriage',
+  });
+
   const loadPendingApplications = async () => {
     if (!adminUser) return;
     setIsLoadingPending(true);
@@ -382,45 +397,56 @@ const CreateApplicationPage: React.FC = () => {
   const handleDeleteApplication = async (e: React.MouseEvent, application: Application) => {
     e.stopPropagation();
     if (!adminUser) return;
-    if (
-      !window.confirm(
-        `Are you sure you want to delete this pending application for ${
-          application.proxyUserEmail || 'this user'
-        }? This action cannot be undone.`
-      )
-    ) {
-      return;
-    }
-
-    try {
-      await adminService.deleteApplication(application.id, adminUser.id, adminUser.name || adminUser.email);
-      setPendingApplications((prev) => prev.filter((app) => app.id !== application.id));
-      showToast('Application deleted successfully', 'success');
-    } catch (error: any) {
-      console.error('Failed to delete application:', error);
-      showToast(error.message || 'Failed to delete application', 'error');
-    }
+    setDeleteModalState({
+      isOpen: true,
+      applicationId: application.id,
+      groomName: application.userDetails?.firstName
+        ? `${application.userDetails.firstName}${application.userDetails.lastName ? ' ' + application.userDetails.lastName : ''}`
+        : application.proxyUserEmail,
+      brideName: application.partnerForm?.firstName
+        ? `${application.partnerForm.firstName}${application.partnerForm.lastName ? ' ' + application.partnerForm.lastName : ''}`
+        : undefined,
+      status: application.status,
+      applicationType: 'marriage',
+    });
   };
 
   // Divorce: Delete
   const handleDeleteDivorceApplication = async (e: React.MouseEvent, application: DivorceApplication) => {
     e.stopPropagation();
     if (!adminUser) return;
-    if (
-      !window.confirm(
-        `Are you sure you want to delete this pending divorce application? This action cannot be undone.`
-      )
-    ) {
-      return;
-    }
+    setDeleteModalState({
+      isOpen: true,
+      applicationId: application.id,
+      groomName: application.userDetails?.firstName
+        ? `${application.userDetails.firstName}${application.userDetails.lastName ? ' ' + application.userDetails.lastName : ''}`
+        : application.proxyUserEmail,
+      brideName: application.partnerForm?.firstName
+        ? `${application.partnerForm.firstName}${application.partnerForm.lastName ? ' ' + application.partnerForm.lastName : ''}`
+        : undefined,
+      status: application.status,
+      applicationType: 'divorce',
+    });
+  };
 
+  const handleConfirmDeletePending = async () => {
+    if (!adminUser) return;
+    const { applicationId, applicationType: targetType } = deleteModalState;
     try {
-      await adminService.deleteDivorceApplication(application.id, adminUser.id, adminUser.name || adminUser.email);
-      setPendingDivorceApplications((prev) => prev.filter((app) => app.id !== application.id));
-      showToast('Divorce application deleted successfully', 'success');
+      if (targetType === 'divorce') {
+        await adminService.moveDivorceApplicationToTrash(applicationId, adminUser.id, adminUser.name || adminUser.email);
+        setPendingDivorceApplications((prev) => prev.filter((app) => app.id !== applicationId));
+        showToast('Divorce application moved to Trash (kept for 30 days)', 'success');
+      } else {
+        await adminService.moveApplicationToTrash(applicationId, adminUser.id, adminUser.name || adminUser.email);
+        setPendingApplications((prev) => prev.filter((app) => app.id !== applicationId));
+        showToast('Application moved to Trash (kept for 30 days)', 'success');
+      }
+      setDeleteModalState((prev) => ({ ...prev, isOpen: false }));
     } catch (error: any) {
-      console.error('Failed to delete divorce application:', error);
-      showToast(error.message || 'Failed to delete divorce application', 'error');
+      console.error('Failed to delete application:', error);
+      showToast(error.message || 'Failed to delete application', 'error');
+      throw error;
     }
   };
 
@@ -858,6 +884,19 @@ const CreateApplicationPage: React.FC = () => {
               setShowCertificateModal(false);
             }, 100);
           }}
+        />
+
+        <DeleteApplicationModal
+          isOpen={deleteModalState.isOpen}
+          onClose={() => setDeleteModalState((prev) => ({ ...prev, isOpen: false }))}
+          onConfirm={handleConfirmDeletePending}
+          applicationId={deleteModalState.applicationId}
+          groomName={deleteModalState.groomName}
+          brideName={deleteModalState.brideName}
+          status={deleteModalState.status}
+          applicationType={deleteModalState.applicationType}
+          mode="trash"
+          requireCaptcha={true}
         />
       </div>
     );

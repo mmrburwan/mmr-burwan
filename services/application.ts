@@ -1,18 +1,35 @@
 import { supabase } from '../lib/supabase';
 import { Application, PartnerDetails, Address, Document } from '../types';
+import { isDeletedAtMissingError } from '../utils/trashUtils';
 
 export const applicationService = {
   async getApplication(userId: string): Promise<Application | null> {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('applications')
       .select(`
         *,
         documents (*)
       `)
       .eq('user_id', userId)
+      .is('deleted_at', null)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
+
+    if (error && isDeletedAtMissingError(error)) {
+      const retry = await supabase
+        .from('applications')
+        .select(`
+          *,
+          documents (*)
+        `)
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       if (error.code === 'PGRST116') {
@@ -199,36 +216,63 @@ export const applicationService = {
   },
 
   async getAllApplications(): Promise<Application[]> {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('applications')
       .select(`
         *,
         documents (*)
       `)
+      .is('deleted_at', null)
       .order('created_at', { ascending: false });
+
+    if (error && isDeletedAtMissingError(error)) {
+      const retry = await supabase
+        .from('applications')
+        .select(`
+          *,
+          documents (*)
+        `)
+        .order('created_at', { ascending: false });
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       throw new Error(error.message);
     }
 
-    return data.map((app) => this.mapApplication(app));
+    return (data || []).map((app) => this.mapApplication(app));
   },
 
   async getApplicationsByAgent(agentId: string): Promise<Application[]> {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('applications')
       .select(`
         *,
         documents (*)
       `)
       .eq('agent_id', agentId)
+      .is('deleted_at', null)
       .order('created_at', { ascending: false });
+
+    if (error && isDeletedAtMissingError(error)) {
+      const retry = await supabase
+        .from('applications')
+        .select(`
+          *,
+          documents (*)
+        `)
+        .eq('agent_id', agentId)
+        .order('created_at', { ascending: false });
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       throw new Error(error.message);
     }
 
-    return data.map((app) => this.mapApplication(app));
+    return (data || []).map((app) => this.mapApplication(app));
   },
 
   // Helper function to calculate actual progress based on filled data
@@ -318,6 +362,9 @@ export const applicationService = {
       proxyUserEmail: data.proxy_user_email,
       certificateDetails: data.certificate_details,
       adminComment: data.admin_comment,
+      deletedAt: data.deleted_at || undefined,
+      deletedBy: data.deleted_by || undefined,
+      deletedByName: data.deleted_by_name || undefined,
     };
   },
 };

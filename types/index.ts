@@ -100,6 +100,9 @@ export interface Application {
   proxyUserEmail?: string;
   certificateDetails?: CertificateDetails;
   adminComment?: string;
+  deletedAt?: string;
+  deletedBy?: string;
+  deletedByName?: string;
 }
 
 export interface CertificateDetails {
@@ -220,7 +223,7 @@ export interface PaginatedResponse<T> {
 
 export interface FilterOptions {
   search?: string;
-  verified?: 'all' | 'verified' | 'unverified' | 'submitted' | 'draft';
+  verified?: 'all' | 'verified' | 'unverified' | 'submitted' | 'draft' | 'rejected' | 'noted';
 }
 
 
@@ -276,6 +279,9 @@ export interface DivorceApplication {
   submittedAt?: string;
   createdAt?: string;
   lastUpdated: string;
+  deletedAt?: string;
+  deletedBy?: string;
+  deletedByName?: string;
 }
 
 export interface DivorceCertificate {

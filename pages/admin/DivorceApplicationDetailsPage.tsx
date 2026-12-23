@@ -11,6 +11,7 @@ import { useNotification } from '../../contexts/NotificationContext';
 import { viewDivorceCertificate, downloadDivorceCertificate } from '../../utils/divorceCertificateGenerator';
 import VerifyDivorceApplicationModal from '../../components/admin/VerifyDivorceApplicationModal';
 import RejectDocumentModal from '../../components/admin/RejectDocumentModal';
+import DeleteApplicationModal from '../../components/admin/DeleteApplicationModal';
 import ImageCropModal from '../../components/ui/ImageCropModal';
 import { isTripleTalaq, formatDivorceTypeDisplay } from '../../utils/divorceUtils';
 import Card from '../../components/ui/Card';
@@ -41,6 +42,8 @@ import {
   Upload,
   Copy,
   Check,
+  Trash2,
+  RotateCcw,
 } from 'lucide-react';
 import { safeFormatDate } from '../../utils/dateUtils';
 import { formatAadhaar, handleAadhaarInput } from '../../utils/formatUtils';
@@ -68,6 +71,8 @@ const DivorceApplicationDetailsPage: React.FC = () => {
   const [isSavingComment, setIsSavingComment] = useState(false);
   const [isUnverifying, setIsUnverifying] = useState(false);
   const [isActionLoading, setIsActionLoading] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isRestoring, setIsRestoring] = useState(false);
 
   // Document action states
   const [previewDocument, setPreviewDocument] = useState<Document | null>(null);
@@ -343,6 +348,38 @@ const DivorceApplicationDetailsPage: React.FC = () => {
     }
   };
 
+  const handleDeleteDivorce = async () => {
+    if (!application || !user) return;
+    try {
+      if (application.deletedAt) {
+        await adminService.permanentlyDeleteDivorceApplication(application.id, user.id, user.name || user.email || 'Admin');
+        showToast('Divorce application permanently deleted', 'success');
+        navigate('/admin/clients?tab=trash');
+      } else {
+        await adminService.moveDivorceApplicationToTrash(application.id, user.id, user.name || user.email || 'Admin');
+        showToast('Divorce application moved to Trash (kept for 30 days)', 'success');
+        navigate('/admin/clients?tab=divorce');
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Failed to delete divorce application', 'error');
+      throw err;
+    }
+  };
+
+  const handleRestoreDivorce = async () => {
+    if (!application || !user) return;
+    setIsRestoring(true);
+    try {
+      await adminService.restoreDivorceApplication(application.id, user.id, user.name || user.email || 'Admin');
+      showToast('Divorce application restored successfully', 'success');
+      await loadData();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to restore divorce application', 'error');
+    } finally {
+      setIsRestoring(false);
+    }
+  };
+
   const handleToggleDownloadPermission = async () => {
     if (!certificate) return;
     const newStatus = !certificate.canDownload;
@@ -510,16 +547,29 @@ const DivorceApplicationDetailsPage: React.FC = () => {
           )}
 
           {!application.verified ? (
-            <Button
-              variant="primary"
-              onClick={() => setIsVerifyModalOpen(true)}
-              size="sm"
-            >
-              <CheckCircle2 size={16} className="mr-1.5" />
-              Verify & Issue Certificate
-            </Button>
-          ) : (
             <div className="flex items-center gap-2">
+              {!application.deletedAt && (
+                <Button
+                  variant="primary"
+                  onClick={() => setIsVerifyModalOpen(true)}
+                  size="sm"
+                >
+                  <CheckCircle2 size={16} className="mr-1.5" />
+                  Verify & Issue Certificate
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsDeleteModalOpen(true)}
+                className="!text-red-600 !border-red-200 hover:!bg-red-50"
+              >
+                <Trash2 size={15} className="mr-1.5" />
+                {application.deletedAt ? 'Delete Forever' : 'Delete'}
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="secondary"
                 size="sm"
@@ -546,10 +596,48 @@ const DivorceApplicationDetailsPage: React.FC = () => {
               >
                 Unverify
               </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => showToast('Cannot delete a verified application. Please unverify it first.', 'error')}
+                className="!text-gray-400 !border-gray-200 hover:!bg-gray-50"
+                title="Unverify this application first before deleting"
+              >
+                <Lock size={14} className="mr-1.5" />
+                Delete
+              </Button>
             </div>
           )}
         </div>
       </div>
+
+      {/* Trashed Banner */}
+      {application.deletedAt && (
+        <Card className="p-3 sm:p-4 bg-red-50 border-red-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-red-900">
+              <AlertCircle size={18} className="text-red-600 shrink-0 mt-0.5" />
+              <div className="text-xs sm:text-sm">
+                <p className="font-semibold">This divorce application is in Trash</p>
+                <p className="text-red-800/90">
+                  Deleted on {safeFormatDate(application.deletedAt, 'dd-MM-yyyy')}
+                  {application.deletedByName ? ` by ${application.deletedByName}` : ''}. It will be permanently removed after 30 days.
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleRestoreDivorce}
+              isLoading={isRestoring}
+              className="!bg-emerald-600 hover:!bg-emerald-700 !border-emerald-600 shrink-0"
+            >
+              <RotateCcw size={14} className="mr-1.5" />
+              Restore Application
+            </Button>
+          </div>
+        </Card>
+      )}
 
       {/* Verified Banner */}
       {application.verified && (
@@ -1875,6 +1963,20 @@ const DivorceApplicationDetailsPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Delete Divorce Application Modal */}
+      <DeleteApplicationModal
+        isOpen={isDeleteModalOpen}
+        onClose={() => setIsDeleteModalOpen(false)}
+        onConfirm={handleDeleteDivorce}
+        applicationId={application.id}
+        groomName={application.userDetails?.firstName ? `${application.userDetails.firstName}${application.userDetails.lastName ? ' ' + application.userDetails.lastName : ''}` : undefined}
+        brideName={application.partnerForm?.firstName ? `${application.partnerForm.firstName}${application.partnerForm.lastName ? ' ' + application.partnerForm.lastName : ''}` : undefined}
+        status={application.status}
+        applicationType="divorce"
+        mode={application.deletedAt ? 'permanent' : 'trash'}
+        requireCaptcha={true}
+      />
     </div>
   );
 };
