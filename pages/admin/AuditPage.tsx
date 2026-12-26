@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { auditService } from '../../services/audit';
+import { adminService } from '../../services/admin';
 import { AuditLog } from '../../types';
+import { AgentMap, buildAgentMap, formatAgentNameWithNickname } from '../../utils/agentUtils';
 import Card from '../../components/ui/Card';
 import Input from '../../components/ui/Input';
 import Select from '../../components/ui/Select';
@@ -12,6 +14,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 const AuditPage: React.FC = () => {
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [filteredLogs, setFilteredLogs] = useState<AuditLog[]>([]);
+  const [agentsMap, setAgentsMap] = useState<AgentMap>({});
   const [filters, setFilters] = useState({
     actorRole: 'all',
     action: 'all',
@@ -22,9 +25,13 @@ const AuditPage: React.FC = () => {
   useEffect(() => {
     const loadLogs = async () => {
       try {
-        const auditLogs = await auditService.getLogs();
+        const [auditLogs, agentsList] = await Promise.all([
+          auditService.getLogs(),
+          adminService.getAgents().catch(() => []),
+        ]);
         setLogs(auditLogs);
         setFilteredLogs(auditLogs);
+        setAgentsMap(buildAgentMap(agentsList));
       } catch (error) {
         console.error('Failed to load audit logs:', error);
       }
@@ -45,15 +52,21 @@ const AuditPage: React.FC = () => {
     }
 
     if (debouncedSearch) {
-      filtered = filtered.filter(
-        (log) =>
-          log.actorName.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
-          log.action.toLowerCase().includes(debouncedSearch.toLowerCase())
-      );
+      const term = debouncedSearch.toLowerCase();
+      filtered = filtered.filter((log) => {
+        const actorAgent = agentsMap[log.actorId];
+        const actorDisplay = actorAgent
+          ? formatAgentNameWithNickname(log.actorName || actorAgent.name, actorAgent.nickname)
+          : log.actorName;
+        return (
+          actorDisplay.toLowerCase().includes(term) ||
+          log.action.toLowerCase().includes(term)
+        );
+      });
     }
 
     setFilteredLogs(filtered);
-  }, [filters.actorRole, filters.action, debouncedSearch, logs]);
+  }, [filters.actorRole, filters.action, debouncedSearch, logs, agentsMap]);
 
   return (
     <div>
@@ -103,7 +116,14 @@ const AuditPage: React.FC = () => {
                 <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
                   <ShieldCheck size={16} className="sm:w-5 sm:h-5 text-gold-600 flex-shrink-0" />
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium text-xs sm:text-sm text-gray-900 truncate">{log.actorName}</p>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="font-medium text-xs sm:text-sm text-gray-900 truncate">{log.actorName}</p>
+                      {agentsMap[log.actorId]?.nickname && (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-100 text-purple-800 border border-purple-200">
+                          {agentsMap[log.actorId].nickname}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[10px] sm:text-xs lg:text-sm text-gray-500 truncate">{log.action}</p>
                   </div>
                 </div>

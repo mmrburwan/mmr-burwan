@@ -5,6 +5,8 @@ import { useNotification } from '../../contexts/NotificationContext';
 import { adminService, TrashedApplicationItem } from '../../services/admin';
 import { certificateService } from '../../services/certificates';
 import { Application, CertificateDetails, Certificate, DivorceApplication } from '../../types';
+import { AgentMap, buildAgentMap, formatAgentNameWithNickname } from '../../utils/agentUtils';
+import { hasPrefilledCertificateDetails } from '../../utils/certificateDetailsUtils';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
@@ -13,7 +15,7 @@ import VerifyApplicationModal from '../../components/admin/VerifyApplicationModa
 import DeleteApplicationModal from '../../components/admin/DeleteApplicationModal';
 import VerifyDivorceApplicationModal from '../../components/admin/VerifyDivorceApplicationModal';
 import { downloadDivorceCertificate, viewDivorceCertificate } from '../../utils/divorceCertificateGenerator';
-import { Users, Search, Eye, MessageSquare, FileCheck, CheckCircle, XCircle, ArrowLeft, FileText, Trash2, StickyNote, ChevronLeft, ChevronRight, Loader2, ShieldCheck, Briefcase, UserCheck, Layers, FileX, RotateCcw, AlertTriangle, Lock, Clock } from 'lucide-react';
+import { Users, Search, Eye, MessageSquare, FileCheck, CheckCircle, XCircle, ArrowLeft, FileText, Trash2, StickyNote, ChevronLeft, ChevronRight, Loader2, ShieldCheck, Briefcase, UserCheck, Layers, FileX, RotateCcw, AlertTriangle, Lock, Clock, Sparkles } from 'lucide-react';
 import { safeFormatDateObject } from '../../utils/dateUtils';
 import { useDebounce } from '../../hooks/useDebounce';
 import { downloadCertificate, viewCertificate } from '../../utils/certificateGenerator';
@@ -94,6 +96,7 @@ const ClientsPage: React.FC = () => {
     agent: number;
     user: number;
   }>({ all: 0, admin: 0, agent: 0, user: 0 });
+  const [agentsMap, setAgentsMap] = useState<AgentMap>({});
 
   const handleTabChange = (tabId: CreatorTabType) => {
     setCreatorFilter(tabId);
@@ -119,6 +122,7 @@ const ClientsPage: React.FC = () => {
     applicationId: string;
     certificateNumber?: string;
     registrationDate?: string;
+    registrarName?: string;
     certificateDetails?: CertificateDetails;
     marriageDate?: string;
     groomDob?: string;
@@ -147,6 +151,8 @@ const ClientsPage: React.FC = () => {
     applicationId: string;
     certificateNumber?: string;
     registrationDate?: string;
+    registrarName?: string;
+    certificateDetails?: CertificateDetails;
     divorceDate?: string;
     divorceType?: string;
     talaqDate1?: string;
@@ -269,12 +275,14 @@ const ClientsPage: React.FC = () => {
     try {
       const counts = await adminService.getApplicationCreatorCounts();
       setCreatorCounts(counts);
-      const [divorceStats, trashCounts] = await Promise.all([
+      const [divorceStats, trashCounts, agentsList] = await Promise.all([
         adminService.getDivorceApplicationStats().catch(() => ({ total: 0 })),
         adminService.getTrashCounts().catch(() => ({ marriage: 0, divorce: 0, total: 0, schemaMissing: false })),
+        adminService.getAgents().catch(() => []),
       ]);
       setDivorceCount(divorceStats.total || 0);
       setTrashCount(trashCounts.total || 0);
+      setAgentsMap(buildAgentMap(agentsList));
       if (trashCounts.schemaMissing !== undefined) {
         setTrashSchemaMissing(Boolean(trashCounts.schemaMissing));
       }
@@ -577,16 +585,29 @@ const ClientsPage: React.FC = () => {
       return <Badge variant="default" className="!text-[10px]">Unknown</Badge>;
     }
     if (application.isAgentApplication || application.agentId) {
+      const agentInfo = application.agentId ? agentsMap[application.agentId] : undefined;
+      const realName = agentInfo?.name || application.agentName;
+      const nickname = agentInfo?.nickname || undefined;
+      const fullLabel = formatAgentNameWithNickname(realName, nickname);
       return (
-        <div className="flex flex-col items-start gap-0.5">
+        <div className="flex flex-col items-start gap-1">
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
             <Briefcase size={11} className="flex-shrink-0" />
             Agent
           </span>
-          {application.agentName && (
-            <span className="text-[10px] text-purple-600 font-medium truncate max-w-[120px]" title={application.agentName}>
-              {application.agentName}
-            </span>
+          {(realName || nickname) && (
+            <div className="flex flex-col items-start gap-0.5 max-w-[260px]" title={fullLabel}>
+              {realName && (
+                <span className="text-[20px] leading-tight text-purple-700 font-bold break-words">
+                  {realName}
+                </span>
+              )}
+              {nickname && (
+                <span className="text-[20px] leading-tight text-purple-900 bg-purple-100 border border-purple-200 px-2 py-0.5 rounded-md font-bold break-words">
+                  ({nickname})
+                </span>
+              )}
+            </div>
           )}
         </div>
       );
@@ -826,6 +847,14 @@ const ClientsPage: React.FC = () => {
                         {item.kind === 'divorce' ? 'Divorce' : 'Marriage'}
                       </span>
                       {getStatusBadge(item.status)}
+                      {item.kind === 'marriage' && (item.application as Application).agentId && (
+                        <span className="text-[20px] leading-tight font-bold text-purple-700 break-words mt-1">
+                          {formatAgentNameWithNickname(
+                            agentsMap[(item.application as Application).agentId!]?.name || (item.application as Application).agentName,
+                            agentsMap[(item.application as Application).agentId!]?.nickname
+                          )}
+                        </span>
+                      )}
                     </div>
                     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${isExpiringSoon ? 'bg-red-100 text-red-700 border-red-300' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
                       <Clock size={11} />
@@ -928,9 +957,33 @@ const ClientsPage: React.FC = () => {
                       </div>
                       <div className="flex flex-col items-end gap-1">
                         {getStatusBadge(app.status)}
+                        {(app.isAgentApplication || app.agentId) ? (
+                          <div className="flex flex-col items-end gap-0.5">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                              <Briefcase size={10} />
+                              Agent
+                            </span>
+                            {(agentsMap[app.agentId || '']?.name || app.agentName) && (
+                              <span className="text-[20px] leading-tight text-purple-700 font-bold text-right">
+                                {agentsMap[app.agentId || '']?.name || app.agentName}
+                              </span>
+                            )}
+                            {agentsMap[app.agentId || '']?.nickname && (
+                              <span className="text-[20px] leading-tight text-purple-900 bg-purple-100 border border-purple-200 px-2 py-0.5 rounded-md font-bold">
+                                ({agentsMap[app.agentId || '']?.nickname})
+                              </span>
+                            )}
+                          </div>
+                        ) : null}
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 uppercase">
                           {app.divorceType || 'Talaq'}
                         </span>
+                        {!app.verified && hasPrefilledCertificateDetails(app) && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <Sparkles size={10} />
+                            Ready to Verify
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -1067,6 +1120,8 @@ const ClientsPage: React.FC = () => {
                               applicationId: app.id,
                               certificateNumber: app.certificateNumber,
                               registrationDate: app.registrationDate,
+                              registrarName: app.registrarName,
+                              certificateDetails: app.certificateDetails,
                               divorceDate: app.divorceDate,
                               divorceType: app.divorceType,
                               talaqDate1: app.talaqDate1 || (app.declarations as any)?.talaqDate1,
@@ -1233,6 +1288,12 @@ const ClientsPage: React.FC = () => {
                             {client.application.verified ? '✓ Verified' : 'Unverified'}
                           </Badge>
                         )}
+                        {client.application && !client.application.verified && hasPrefilledCertificateDetails(client.application) && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <Sparkles size={9} />
+                            Ready to Verify
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -1335,7 +1396,11 @@ const ClientsPage: React.FC = () => {
                                   applicationId: client.application!.id,
                                   certificateNumber: client.application?.certificateNumber,
                                   registrationDate: client.application?.registrationDate,
+                                  registrarName: client.application?.registrarName,
                                   certificateDetails: client.application?.certificateDetails,
+                                  marriageDate: (client.application?.declarations as any)?.marriageDate || (client.application?.declarations as any)?.marriageRegistrationDate,
+                                  groomDob: (client.application?.userDetails as any)?.dateOfBirth,
+                                  brideDob: (client.application?.partnerForm as any)?.dateOfBirth,
                                 });
                               }}
                             >
@@ -1451,6 +1516,14 @@ const ClientsPage: React.FC = () => {
                             {item.kind === 'divorce' ? 'Divorce' : 'Marriage'}
                           </span>
                           {getStatusBadge(item.status)}
+                          {item.kind === 'marriage' && (item.application as Application).agentId && (
+                            <span className="text-[20px] leading-tight font-bold text-purple-700 break-words max-w-[260px]">
+                              {formatAgentNameWithNickname(
+                                agentsMap[(item.application as Application).agentId!]?.name || (item.application as Application).agentName,
+                                agentsMap[(item.application as Application).agentId!]?.nickname
+                              )}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="py-2 sm:py-3 lg:py-4 px-2 sm:px-4 text-[10px] sm:text-xs text-gray-600">
@@ -1564,21 +1637,51 @@ const ClientsPage: React.FC = () => {
                       </td>
                       <td className="py-2 sm:py-3 lg:py-4 px-2 sm:px-4">
                         <div className="flex flex-col items-start gap-1">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                            <ShieldCheck size={11} className="flex-shrink-0" />
-                            Admin
-                          </span>
+                          {(app.isAgentApplication || app.agentId) ? (
+                            <div className="flex flex-col items-start gap-1">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                                <Briefcase size={11} className="flex-shrink-0" />
+                                Agent
+                              </span>
+                              {(agentsMap[app.agentId || '']?.name || app.agentName) && (
+                                <span className="text-[20px] leading-tight text-purple-700 font-bold break-words max-w-[260px]">
+                                  {agentsMap[app.agentId || '']?.name || app.agentName}
+                                </span>
+                              )}
+                              {agentsMap[app.agentId || '']?.nickname && (
+                                <span className="text-[20px] leading-tight text-purple-900 bg-purple-100 border border-purple-200 px-2 py-0.5 rounded-md font-bold break-words max-w-[260px]">
+                                  ({agentsMap[app.agentId || '']?.nickname})
+                                </span>
+                              )}
+                            </div>
+                          ) : app.isProxyApplication ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                              <ShieldCheck size={11} className="flex-shrink-0" />
+                              Admin
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <UserCheck size={11} className="flex-shrink-0" />
+                              Direct Citizen
+                            </span>
+                          )}
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 uppercase">
                             {app.divorceType || 'Talaq'}
                           </span>
                         </div>
                       </td>
                       <td className="py-2 sm:py-3 lg:py-4 px-2 sm:px-4">
-                        <div className="flex flex-col gap-1.5">
+                        <div className="flex flex-col gap-1.5 items-start">
                           {getStatusBadge(app.status)}
                           <Badge variant={app.verified ? 'success' : 'default'} className="!text-[10px] sm:text-xs">
                             {app.verified ? '✓ Verified' : 'Unverified'}
                           </Badge>
+                          {!app.verified && hasPrefilledCertificateDetails(app) && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <Sparkles size={10} />
+                              Ready to Verify
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="py-2 sm:py-3 lg:py-4 px-2 sm:px-4">
@@ -1649,6 +1752,8 @@ const ClientsPage: React.FC = () => {
                                   applicationId: app.id,
                                   certificateNumber: app.certificateNumber,
                                   registrationDate: app.registrationDate,
+                                  registrarName: app.registrarName,
+                                  certificateDetails: app.certificateDetails,
                                   divorceDate: app.divorceDate,
                                   divorceType: app.divorceType,
                                   talaqDate1: app.talaqDate1 || (app.declarations as any)?.talaqDate1,
@@ -1760,7 +1865,7 @@ const ClientsPage: React.FC = () => {
                         {getCreatorBadge(client.application)}
                       </td>
                       <td className="py-2 sm:py-3 lg:py-4 px-2 sm:px-4">
-                        <div className="flex flex-col gap-1.5">
+                        <div className="flex flex-col gap-1.5 items-start">
                           {client.application
                             ? getStatusBadge(client.application.status)
                             : <Badge variant="default" className="!text-[10px] sm:!text-xs">No Application</Badge>
@@ -1769,6 +1874,12 @@ const ClientsPage: React.FC = () => {
                             <Badge variant={client.application.verified ? 'success' : 'default'} className="!text-[10px] sm:!text-xs">
                               {client.application.verified ? '✓ Verified' : 'Unverified'}
                             </Badge>
+                          )}
+                          {client.application && !client.application.verified && hasPrefilledCertificateDetails(client.application) && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <Sparkles size={10} />
+                              Ready to Verify
+                            </span>
                           )}
                         </div>
                       </td>
@@ -1874,6 +1985,7 @@ const ClientsPage: React.FC = () => {
                                       applicationId: client.application!.id,
                                       certificateNumber: client.application?.certificateNumber,
                                       registrationDate: client.application?.registrationDate,
+                                      registrarName: client.application?.registrarName,
                                       certificateDetails: client.application?.certificateDetails,
                                       marriageDate: (client.application?.declarations as any)?.marriageDate || (client.application?.declarations as any)?.marriageRegistrationDate,
                                       groomDob: (client.application?.userDetails as any)?.dateOfBirth,
@@ -2085,6 +2197,7 @@ const ClientsPage: React.FC = () => {
         applicationId={verifyModalState.applicationId}
         currentCertificateNumber={verifyModalState.certificateNumber}
         currentRegistrationDate={verifyModalState.registrationDate}
+        currentRegistrarName={verifyModalState.registrarName}
         initialCertificateDetails={verifyModalState.certificateDetails}
         marriageDate={verifyModalState.marriageDate}
         groomDob={verifyModalState.groomDob}
@@ -2099,6 +2212,8 @@ const ClientsPage: React.FC = () => {
         applicationId={verifyDivorceModalState.applicationId}
         currentCertificateNumber={verifyDivorceModalState.certificateNumber}
         currentRegistrationDate={verifyDivorceModalState.registrationDate}
+        currentRegistrarName={verifyDivorceModalState.registrarName}
+        initialCertificateDetails={verifyDivorceModalState.certificateDetails}
         divorceDate={verifyDivorceModalState.divorceDate}
         divorceType={verifyDivorceModalState.divorceType}
         talaqDate1={verifyDivorceModalState.talaqDate1}

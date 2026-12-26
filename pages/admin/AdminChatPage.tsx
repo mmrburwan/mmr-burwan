@@ -3,8 +3,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { messageService } from '../../services/messages';
 import { applicationService } from '../../services/application';
+import { adminService } from '../../services/admin';
 import { useNotification } from '../../contexts/NotificationContext';
 import { Message, Conversation } from '../../types';
+import { AgentMap, buildAgentMap, formatAgentNameWithNickname } from '../../utils/agentUtils';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
@@ -28,6 +30,7 @@ const AdminChatPage: React.FC = () => {
   const { showToast } = useNotification();
   const [conversations, setConversations] = useState<ConversationWithUser[]>([]);
   const [filteredConversations, setFilteredConversations] = useState<ConversationWithUser[]>([]);
+  const [agentsMap, setAgentsMap] = useState<AgentMap>({});
   const [selectedConversation, setSelectedConversation] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [messageText, setMessageText] = useState('');
@@ -65,8 +68,12 @@ const AdminChatPage: React.FC = () => {
     const loadConversations = async () => {
       try {
         setIsLoading(true);
-        const convs = await messageService.getAllConversationsForAdmin();
+        const [convs, agentsList] = await Promise.all([
+          messageService.getAllConversationsForAdmin(),
+          adminService.getAgents().catch(() => []),
+        ]);
         console.log('Loaded conversations for admin:', convs);
+        setAgentsMap(buildAgentMap(agentsList));
         setConversations(convs);
         setFilteredConversations(convs);
 
@@ -128,13 +135,20 @@ const AdminChatPage: React.FC = () => {
       return;
     }
 
-    const filtered = conversations.filter((conv) =>
-      conv.userName?.toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
-      conv.userEmail?.toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
-      conv.lastMessage?.content.toLowerCase().includes(debouncedSearchTerm.toLowerCase())
-    );
+    const term = debouncedSearchTerm.toLowerCase();
+    const filtered = conversations.filter((conv) => {
+      const agentInfo = agentsMap[conv.userId];
+      const displayName = agentInfo
+        ? formatAgentNameWithNickname(conv.userName || agentInfo.name, agentInfo.nickname)
+        : (conv.userName || '');
+      return (
+        displayName.toLowerCase().includes(term) ||
+        conv.userEmail?.toLowerCase().includes(term) ||
+        conv.lastMessage?.content.toLowerCase().includes(term)
+      );
+    });
     setFilteredConversations(filtered);
-  }, [debouncedSearchTerm, conversations]);
+  }, [debouncedSearchTerm, conversations, agentsMap]);
 
   // Load messages and subscribe to realtime updates
   useEffect(() => {
@@ -407,9 +421,16 @@ const AdminChatPage: React.FC = () => {
                           {conv.userName?.charAt(0).toUpperCase() || <User size={12} className="sm:w-4 sm:h-4" />}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="font-semibold text-xs sm:text-sm text-gray-900 truncate">
-                            {conv.userName || 'User'}
-                          </p>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <p className="font-semibold text-xs sm:text-sm text-gray-900 truncate">
+                              {conv.userName || 'User'}
+                            </p>
+                            {agentsMap[conv.userId]?.nickname && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-100 text-purple-800 border border-purple-200 shrink-0">
+                                {agentsMap[conv.userId].nickname}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[10px] sm:text-xs text-gray-500 truncate">{conv.userEmail}</p>
                         </div>
                         {conv.unreadCount > 0 && (
@@ -455,9 +476,16 @@ const AdminChatPage: React.FC = () => {
                       {currentConversation.userName?.charAt(0).toUpperCase() || <User size={14} className="sm:w-5 sm:h-5" />}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h3 className="font-semibold text-xs sm:text-sm lg:text-base text-gray-900 truncate">
-                        {currentConversation.userName || 'User'}
-                      </h3>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="font-semibold text-xs sm:text-sm lg:text-base text-gray-900 truncate">
+                          {currentConversation.userName || 'User'}
+                        </h3>
+                        {agentsMap[currentConversation.userId]?.nickname && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold bg-purple-100 text-purple-800 border border-purple-200 shrink-0">
+                            {agentsMap[currentConversation.userId].nickname}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[10px] sm:text-xs text-gray-500 truncate">{currentConversation.userEmail}</p>
                     </div>
                     <div className="ml-auto flex-shrink-0">
@@ -637,20 +665,23 @@ const AdminChatPage: React.FC = () => {
         <MentionApplicationModal
           isOpen={isMentionModalOpen}
           onClose={() => setIsMentionModalOpen(false)}
-          onSelect={(app) => {
-            const groomName = app.userDetails?.firstName
+          onSelect={(app, applicationType) => {
+            const firstParty = app.userDetails?.firstName
               ? `${app.userDetails.firstName} ${app.userDetails.lastName || ''}`.trim()
               : undefined;
-            const brideName = app.partnerForm?.firstName
+            const secondParty = app.partnerForm?.firstName
               ? `${app.partnerForm.firstName} ${app.partnerForm.lastName || ''}`.trim()
               : undefined;
+            const fallback1 = applicationType === 'divorce' ? 'Husband' : 'Groom';
+            const fallback2 = applicationType === 'divorce' ? 'Wife' : 'Bride';
 
             setSelectedApplication({
               type: 'application',
+              applicationType,
               id: app.id,
-              name: `${groomName || 'Groom'} & ${brideName || 'Bride'}`,
-              groomName,
-              brideName,
+              name: `${firstParty || fallback1} & ${secondParty || fallback2}`,
+              groomName: firstParty,
+              brideName: secondParty,
               status: app.status,
               verified: app.verified,
               certificateNumber: app.certificateNumber,

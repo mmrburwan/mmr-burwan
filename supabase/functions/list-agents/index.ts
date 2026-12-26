@@ -33,7 +33,9 @@ serve(async (req) => {
                 id: u.id,
                 email: u.email,
                 name: u.user_metadata?.name || '',
+                nickname: u.user_metadata?.nickname || null,
                 createdAt: u.created_at,
+                disabled: Boolean(u.user_metadata?.is_disabled),
             }));
 
         return new Response(

@@ -35,12 +35,8 @@ const SearchableSelect = forwardRef<HTMLInputElement, SearchableSelectProps>(
     const containerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLUListElement>(null);
-
-    // Filter options based on search term
-    const filteredOptions = options.filter(option =>
-      option.label.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      option.value.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const blurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const justSelectedRef = useRef(false);
 
     // Check if current value exists in options (case-insensitive)
     const currentOption = options.find(
@@ -49,6 +45,44 @@ const SearchableSelect = forwardRef<HTMLInputElement, SearchableSelectProps>(
     );
     const currentValueExists = !!currentOption;
     const currentLabel = currentOption ? currentOption.label : value;
+
+    // Show full list when input just opened with the currently selected label intact
+    const effectiveSearchTerm =
+      isOpen && currentOption && searchTerm === currentOption.label ? '' : searchTerm;
+
+    // Filter options based on search term
+    const filteredOptions = options.filter(option =>
+      option.label.toLowerCase().includes(effectiveSearchTerm.toLowerCase()) ||
+      option.value.toLowerCase().includes(effectiveSearchTerm.toLowerCase())
+    );
+
+    // Keep fresh values in refs so delayed blur handlers never read stale closures
+    const latestRef = useRef({
+      searchTerm,
+      filteredOptions,
+      options,
+      allowCustom,
+      currentValueExists,
+      onChange,
+      onBlur,
+    });
+    latestRef.current = {
+      searchTerm,
+      filteredOptions,
+      options,
+      allowCustom,
+      currentValueExists,
+      onChange,
+      onBlur,
+    };
+
+    useEffect(() => {
+      return () => {
+        if (blurTimeoutRef.current) {
+          clearTimeout(blurTimeoutRef.current);
+        }
+      };
+    }, []);
 
     // Handle click outside
     useEffect(() => {
@@ -116,6 +150,11 @@ const SearchableSelect = forwardRef<HTMLInputElement, SearchableSelectProps>(
     }, [highlightedIndex]);
 
     const handleSelect = (selectedValue: string) => {
+      if (blurTimeoutRef.current) {
+        clearTimeout(blurTimeoutRef.current);
+        blurTimeoutRef.current = null;
+      }
+      justSelectedRef.current = true;
       onChange(selectedValue);
       setIsOpen(false);
       setSearchTerm('');
@@ -127,6 +166,7 @@ const SearchableSelect = forwardRef<HTMLInputElement, SearchableSelectProps>(
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
       const newValue = e.target.value;
+      justSelectedRef.current = false;
       setSearchTerm(newValue);
       setIsOpen(true);
       setHighlightedIndex(-1);
@@ -143,30 +183,73 @@ const SearchableSelect = forwardRef<HTMLInputElement, SearchableSelectProps>(
       }
     };
 
-    const handleInputFocus = () => {
+    const handleInputFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+      if (blurTimeoutRef.current) {
+        clearTimeout(blurTimeoutRef.current);
+        blurTimeoutRef.current = null;
+      }
+      justSelectedRef.current = false;
       setIsOpen(true);
       setSearchTerm(value && currentValueExists ? currentLabel : value);
+      if (value) {
+        // Select existing text so typing immediately replaces it
+        requestAnimationFrame(() => e.target.select());
+      }
     };
 
     const handleInputBlur = () => {
-      // Delay to allow option click to register
-      setTimeout(() => {
-        if (searchTerm.trim()) {
-          const match = options.find(
-            opt => opt.value.toLowerCase() === searchTerm.trim().toLowerCase() ||
-                   opt.label.toLowerCase() === searchTerm.trim().toLowerCase()
-          ) || (filteredOptions.length === 1 ? filteredOptions[0] : null);
+      // If user just clicked/selected an option or cleared, don't overwrite with stale searchTerm
+      if (justSelectedRef.current) {
+        justSelectedRef.current = false;
+        setIsOpen(false);
+        setSearchTerm('');
+        setHighlightedIndex(-1);
+        if (latestRef.current.onBlur) {
+          latestRef.current.onBlur();
+        }
+        return;
+      }
+
+      if (blurTimeoutRef.current) {
+        clearTimeout(blurTimeoutRef.current);
+      }
+
+      // Delay to allow option click/tap to register
+      blurTimeoutRef.current = setTimeout(() => {
+        blurTimeoutRef.current = null;
+        if (justSelectedRef.current) {
+          justSelectedRef.current = false;
+          return;
+        }
+        const {
+          searchTerm: latestSearch,
+          filteredOptions: latestFiltered,
+          options: latestOptions,
+          allowCustom: latestAllowCustom,
+          currentValueExists: latestExists,
+          onChange: latestOnChange,
+          onBlur: latestOnBlur,
+        } = latestRef.current;
+
+        const trimmed = latestSearch.trim();
+        if (trimmed) {
+          const match =
+            latestOptions.find(
+              opt =>
+                opt.value.toLowerCase() === trimmed.toLowerCase() ||
+                opt.label.toLowerCase() === trimmed.toLowerCase()
+            ) || (latestFiltered.length === 1 ? latestFiltered[0] : null);
           if (match) {
-            onChange(match.value);
-          } else if (!allowCustom && !currentValueExists) {
-            onChange('');
+            latestOnChange(match.value);
+          } else if (!latestAllowCustom && !latestExists) {
+            latestOnChange('');
           }
         }
         setIsOpen(false);
         setSearchTerm('');
         setHighlightedIndex(-1);
-        if (onBlur) {
-          onBlur();
+        if (latestOnBlur) {
+          latestOnBlur();
         }
       }, 200);
     };
@@ -174,6 +257,11 @@ const SearchableSelect = forwardRef<HTMLInputElement, SearchableSelectProps>(
     const handleClear = (e: React.MouseEvent | React.PointerEvent) => {
       e.preventDefault();
       e.stopPropagation();
+      if (blurTimeoutRef.current) {
+        clearTimeout(blurTimeoutRef.current);
+        blurTimeoutRef.current = null;
+      }
+      justSelectedRef.current = true;
       onChange('');
       setSearchTerm('');
       setIsOpen(false);

@@ -5,6 +5,7 @@ import { useNotification } from '../../contexts/NotificationContext';
 import { adminService } from '../../services/admin';
 import { certificateService } from '../../services/certificates';
 import { Application, CertificateDetails, Certificate } from '../../types';
+import { hasPrefilledCertificateDetails } from '../../utils/certificateDetailsUtils';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
@@ -33,6 +34,8 @@ import {
   UserCheck,
   ShieldCheck,
   RefreshCw,
+  Tag,
+  Sparkles,
 } from 'lucide-react';
 import { safeFormatDateObject, safeFormatDate } from '../../utils/dateUtils';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -94,6 +97,7 @@ interface AgentProfile {
   id: string;
   email: string;
   name: string;
+  nickname?: string | null;
   createdAt: string;
   disabled?: boolean;
 }
@@ -131,6 +135,7 @@ const AgentDashboardViewPage: React.FC = () => {
     applicationId: string;
     certificateNumber?: string;
     registrationDate?: string;
+    registrarName?: string;
     certificateDetails?: CertificateDetails;
     marriageDate?: string;
     groomDob?: string;
@@ -160,6 +165,9 @@ const AgentDashboardViewPage: React.FC = () => {
     applicationId: '',
     comment: '',
   });
+  const [showNicknameModal, setShowNicknameModal] = useState(false);
+  const [nicknameInput, setNicknameInput] = useState('');
+  const [isSavingNickname, setIsSavingNickname] = useState(false);
 
   // Load Agent Details
   const loadAgentProfile = useCallback(async () => {
@@ -402,6 +410,33 @@ const AgentDashboardViewPage: React.FC = () => {
     }
   };
 
+  const handleSaveNickname = async (e: React.FormEvent, clearNickname: boolean = false) => {
+    e.preventDefault();
+    if (!agent || !user) return;
+    const valueToSave = clearNickname ? '' : nicknameInput.trim();
+    setIsSavingNickname(true);
+    try {
+      await adminService.updateAgentNickname(
+        agent.id,
+        valueToSave,
+        user.id,
+        user.name || user.email || 'Admin'
+      );
+      setAgent((prev) => (prev ? { ...prev, nickname: valueToSave || null } : prev));
+      showToast(
+        valueToSave
+          ? `Nickname "${valueToSave}" saved`
+          : 'Nickname removed',
+        'success'
+      );
+      setShowNicknameModal(false);
+    } catch (error: any) {
+      showToast(error.message || 'Failed to update nickname', 'error');
+    } finally {
+      setIsSavingNickname(false);
+    }
+  };
+
   const totalPages = Math.max(1, Math.ceil(totalCount / limit));
 
   const getPageNumbers = () => {
@@ -469,6 +504,12 @@ const AgentDashboardViewPage: React.FC = () => {
                   <h1 className="font-serif text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900">
                     {agentDisplayName}
                   </h1>
+                  {agent?.nickname && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs sm:text-sm font-bold bg-purple-100 text-purple-800 border border-purple-200">
+                      <Tag size={12} className="shrink-0" />
+                      {agent.nickname}
+                    </span>
+                  )}
                   {agent?.disabled ? (
                     <Badge variant="error" className="text-xs">
                       Disabled Agent
@@ -499,7 +540,21 @@ const AgentDashboardViewPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 self-start sm:self-auto">
+            <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+              {agent && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setNicknameInput(agent.nickname || '');
+                    setShowNicknameModal(true);
+                  }}
+                  className="text-purple-700 hover:text-purple-800 hover:bg-purple-50 border-purple-200"
+                >
+                  <Tag size={14} className="mr-1.5" />
+                  {agent.nickname ? 'Edit Nickname' : 'Add Nickname'}
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
@@ -798,7 +853,7 @@ const AgentDashboardViewPage: React.FC = () => {
                   <div className="grid grid-cols-2 gap-2">
                     <div className="p-2 bg-gray-50 rounded-lg text-center">
                       <p className="text-[9px] text-gray-500 uppercase tracking-wide mb-1">Status</p>
-                      <div className="flex items-center justify-center gap-1">
+                      <div className="flex items-center justify-center gap-1 flex-wrap">
                         {client.application?.verified !== undefined && (
                           <Badge
                             variant={client.application.verified ? 'success' : 'default'}
@@ -806,6 +861,12 @@ const AgentDashboardViewPage: React.FC = () => {
                           >
                             {client.application.verified ? '✓ Verified' : 'Unverified'}
                           </Badge>
+                        )}
+                        {client.application && !client.application.verified && hasPrefilledCertificateDetails(client.application) && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <Sparkles size={9} />
+                            Ready to Verify
+                          </span>
                         )}
                       </div>
                     </div>
@@ -925,6 +986,7 @@ const AgentDashboardViewPage: React.FC = () => {
                                 applicationId: client.application!.id,
                                 certificateNumber: client.application?.certificateNumber,
                                 registrationDate: client.application?.registrationDate,
+                                registrarName: client.application?.registrarName,
                                 certificateDetails: client.application?.certificateDetails,
                                 marriageDate:
                                   (client.application?.declarations as any)?.marriageDate ||
@@ -1068,7 +1130,7 @@ const AgentDashboardViewPage: React.FC = () => {
                       </div>
                     </td>
                     <td className="py-2 sm:py-3 lg:py-4 px-2 sm:px-4">
-                      <div className="flex flex-col gap-1.5">
+                      <div className="flex flex-col gap-1.5 items-start">
                         {client.application ? (
                           getStatusBadge(client.application.status)
                         ) : (
@@ -1083,6 +1145,12 @@ const AgentDashboardViewPage: React.FC = () => {
                           >
                             {client.application.verified ? '✓ Verified' : 'Unverified'}
                           </Badge>
+                        )}
+                        {client.application && !client.application.verified && hasPrefilledCertificateDetails(client.application) && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <Sparkles size={10} />
+                            Ready to Verify
+                          </span>
                         )}
                       </div>
                     </td>
@@ -1197,6 +1265,7 @@ const AgentDashboardViewPage: React.FC = () => {
                                     applicationId: client.application!.id,
                                     certificateNumber: client.application?.certificateNumber,
                                     registrationDate: client.application?.registrationDate,
+                                    registrarName: client.application?.registrarName,
                                     certificateDetails: client.application?.certificateDetails,
                                     marriageDate:
                                       (client.application?.declarations as any)?.marriageDate ||
@@ -1398,6 +1467,7 @@ const AgentDashboardViewPage: React.FC = () => {
         applicationId={verifyModalState.applicationId}
         currentCertificateNumber={verifyModalState.certificateNumber}
         currentRegistrationDate={verifyModalState.registrationDate}
+        currentRegistrarName={verifyModalState.registrarName}
         initialCertificateDetails={verifyModalState.certificateDetails}
         marriageDate={verifyModalState.marriageDate}
         groomDob={verifyModalState.groomDob}
@@ -1417,6 +1487,66 @@ const AgentDashboardViewPage: React.FC = () => {
         mode="trash"
         requireCaptcha={true}
       />
+
+      {/* Add / Edit Agent Nickname Modal */}
+      {showNicknameModal && agent && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fadeIn">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-purple-200">
+            <div className="w-12 h-12 rounded-full bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-700 mx-auto mb-3 shadow-sm">
+              <Tag size={22} />
+            </div>
+            <h2 className="text-xl font-serif font-bold text-gray-900 text-center mb-1">
+              {agent.nickname ? 'Edit Agent Nickname' : 'Add Agent Nickname'}
+            </h2>
+            <p className="text-sm text-gray-600 text-center mb-5">
+              Set a nickname for <span className="font-semibold text-gray-900">{agent.name || 'Agent'}</span>. Only visible to admins alongside their real name.
+            </p>
+            <form onSubmit={(e) => handleSaveNickname(e, false)} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">Nickname</label>
+                <Input
+                  type="text"
+                  maxLength={60}
+                  value={nicknameInput}
+                  onChange={(e) => setNicknameInput(e.target.value)}
+                  placeholder="e.g. Kandi Office, Senior Agent"
+                  autoFocus
+                />
+              </div>
+              <div className="flex flex-row items-center gap-2 pt-2 border-t border-gray-100">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  isLoading={isSavingNickname}
+                  disabled={isSavingNickname}
+                  className="flex-1 !bg-purple-600 hover:!bg-purple-700 !border-purple-600 text-white font-semibold"
+                >
+                  Save Nickname
+                </Button>
+                {agent.nickname && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isSavingNickname}
+                    onClick={(e) => handleSaveNickname(e, true)}
+                    className="text-red-600 hover:bg-red-50 border-red-200"
+                  >
+                    Remove
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isSavingNickname}
+                  onClick={() => setShowNicknameModal(false)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

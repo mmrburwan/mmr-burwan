@@ -14,6 +14,9 @@ import RejectDocumentModal from '../../components/admin/RejectDocumentModal';
 import DeleteApplicationModal from '../../components/admin/DeleteApplicationModal';
 import ImageCropModal from '../../components/ui/ImageCropModal';
 import { isTripleTalaq, formatDivorceTypeDisplay } from '../../utils/divorceUtils';
+import { hasPrefilledCertificateDetails } from '../../utils/certificateDetailsUtils';
+import { AgentSummary, formatAgentNameWithNickname } from '../../utils/agentUtils';
+import AgentAuditTrailCard from '../../components/agent/AgentAuditTrailCard';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
@@ -44,6 +47,7 @@ import {
   Check,
   Trash2,
   RotateCcw,
+  Sparkles,
 } from 'lucide-react';
 import { safeFormatDate } from '../../utils/dateUtils';
 import { formatAadhaar, handleAadhaarInput } from '../../utils/formatUtils';
@@ -90,6 +94,7 @@ const DivorceApplicationDetailsPage: React.FC = () => {
   const [showCredentialsModal, setShowCredentialsModal] = useState(false);
   const [credentials, setCredentials] = useState<{ email: string; password: string } | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [agentInfo, setAgentInfo] = useState<AgentSummary | null>(null);
 
   const loadData = async () => {
     if (!applicationId) return;
@@ -103,6 +108,16 @@ const DivorceApplicationDetailsPage: React.FC = () => {
       }
       setApplication(app);
       setAdminComment(app.adminComment || '');
+
+      if (app.agentId) {
+        adminService
+          .getAgents()
+          .then((agentsList) => {
+            const match = agentsList.find((a) => a.id === app.agentId);
+            if (match) setAgentInfo(match);
+          })
+          .catch(() => {});
+      }
 
       const docs = await documentService.getDivorceDocuments(applicationId);
       setDocuments(docs);
@@ -675,6 +690,83 @@ const DivorceApplicationDetailsPage: React.FC = () => {
                   )}
                 </Button>
               </div>
+            )}
+          </div>
+        </Card>
+      )}
+
+      {/* Ready to Verify Banner when Agent pre-filled register details */}
+      {!application.verified && !application.deletedAt && hasPrefilledCertificateDetails(application) && (
+        <Card className="p-4 sm:p-5 bg-emerald-50/80 border-emerald-300">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-emerald-900 font-semibold text-sm sm:text-base">
+                <Sparkles size={18} className="text-emerald-600 shrink-0" />
+                <span>Ready to Verify — Agent Pre-Filled Register Details</span>
+              </div>
+              <p className="text-xs sm:text-sm text-emerald-800">
+                Certificate No: <span className="font-mono font-bold">{application.certificateNumber}</span>
+                {application.certificateDetails?.bookNumber && (
+                  <> • Book {application.certificateDetails.bookNumber}, Vol {application.certificateDetails.volumeNumber}{application.certificateDetails.volumeLetter || ''}/{application.certificateDetails.volumeYear || '-'}, Serial {application.certificateDetails.serialNumber}/{application.certificateDetails.serialYear || '-'}, Page {application.certificateDetails.pageNumber}</>
+                )}
+              </p>
+              {application.registrationDate && (
+                <p className="text-xs text-emerald-700">
+                  Reg Date: {safeFormatDate(application.registrationDate, 'dd-MM-yyyy')}
+                  {application.registrarName && (
+                    <> • Registrar: {application.registrarName === 'md_ismail_khan' ? 'MD Ismail Khan' : 'Minhajul Islam Khan'}</>
+                  )}
+                </p>
+              )}
+            </div>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setIsVerifyModalOpen(true)}
+              className="!bg-emerald-600 hover:!bg-emerald-700 !border-emerald-600 shrink-0"
+            >
+              <CheckCircle2 size={15} className="mr-1.5" />
+              Review &amp; Verify Now
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      {/* Agent Edit & Pre-Fill Audit Trail */}
+      <AgentAuditTrailCard applicationId={application.id} />
+
+      {/* Agent-Created Application Card */}
+      {(application.isAgentApplication || application.agentId) && (
+        <Card className="p-3 sm:p-4 lg:p-5 bg-purple-50 border-purple-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="font-semibold text-xs sm:text-sm text-purple-900 mb-1">
+                Agent-Created Divorce Application
+              </h3>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[20px] leading-tight font-bold text-purple-800">
+                  {agentInfo?.name || application.agentName || 'Agent'}
+                </span>
+                {agentInfo?.nickname && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-bold bg-purple-200/80 text-purple-900 border border-purple-300">
+                    ({agentInfo.nickname})
+                  </span>
+                )}
+              </div>
+              {agentInfo?.email && (
+                <p className="text-xs text-purple-700 mt-0.5">{agentInfo.email}</p>
+              )}
+            </div>
+            {application.agentId && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate(`/admin/agents/${application.agentId}`)}
+                className="!text-xs !border-purple-300 !text-purple-800 hover:!bg-purple-100 shrink-0"
+                title={formatAgentNameWithNickname(agentInfo?.name || application.agentName, agentInfo?.nickname)}
+              >
+                View Agent Dashboard
+              </Button>
             )}
           </div>
         </Card>
@@ -1741,6 +1833,8 @@ const DivorceApplicationDetailsPage: React.FC = () => {
         applicationId={application.id}
         currentCertificateNumber={application.certificateNumber}
         currentRegistrationDate={application.registrationDate}
+        currentRegistrarName={application.registrarName}
+        initialCertificateDetails={application.certificateDetails}
         divorceDate={application.divorceDate}
         divorceType={application.divorceType}
         talaqDate1={(application.certificateDetails as any)?.talaqDate1 || application.talaqDate1 || (application.declarations as any)?.talaqDate1}

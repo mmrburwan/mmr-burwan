@@ -1512,7 +1512,7 @@ export const adminService = {
     return this.moveApplicationToTrash(applicationId, actorId, actorName);
   },
 
-  async getAgents(): Promise<{ id: string; email: string; name: string; createdAt: string; disabled?: boolean }[]> {
+  async getAgents(): Promise<{ id: string; email: string; name: string; nickname?: string | null; createdAt: string; disabled?: boolean }[]> {
     const { data: { session }, error: sessionError } = await supabase.auth.getSession();
 
     if (sessionError || !session) {
@@ -1526,6 +1526,49 @@ export const adminService = {
     }
 
     return agents || [];
+  },
+
+  async updateAgentNickname(
+    agentId: string,
+    nickname: string,
+    actorId: string,
+    actorName: string
+  ): Promise<{ id: string; email: string; name: string; nickname: string | null }> {
+    const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+
+    if (sessionError || !session) {
+      throw new Error('Authentication required.');
+    }
+
+    const cleanedNickname = nickname.trim() || null;
+
+    const { data, error } = await supabase.rpc('update_agent_nickname', {
+      target_user_id: agentId,
+      new_nickname: cleanedNickname,
+    });
+
+    if (error) {
+      if (error.code === 'PGRST202' || error.message?.includes('update_agent_nickname')) {
+        throw new Error('Database function update_agent_nickname is not installed. Please run the SQL in supabase/agent-rpcs.sql in your Supabase SQL Editor.');
+      }
+      throw new Error(error.message || 'Failed to update agent nickname');
+    }
+
+    try {
+      await auditService.createLog({
+        actorId,
+        actorName,
+        actorRole: 'admin',
+        action: 'agent_nickname_updated',
+        resourceType: 'user',
+        resourceId: agentId,
+        details: { nickname: cleanedNickname },
+      });
+    } catch (auditErr) {
+      console.warn('Audit logging failed for updateAgentNickname:', auditErr);
+    }
+
+    return data;
   },
 
   async promoteToAgent(email: string, actorId: string, actorName: string): Promise<{ id: string; email: string; name: string }> {
@@ -1646,7 +1689,7 @@ export const adminService = {
   async getDivorceApplications(
     page: number = 1,
     limit: number = 10,
-    filters?: { search?: string; verified?: string }
+    filters?: { search?: string; verified?: string; agentId?: string }
   ): Promise<{ data: DivorceApplication[]; count: number }> {
     const from = (page - 1) * limit;
     const to = from + limit - 1;
@@ -1658,6 +1701,10 @@ export const adminService = {
 
       if (excludeTrashed) {
         query = query.is('deleted_at', null);
+      }
+
+      if (filters?.agentId) {
+        query = query.eq('agent_id', filters.agentId);
       }
 
       if (filters?.verified && filters.verified !== 'all') {

@@ -62,7 +62,7 @@ const AgentLayout: React.FC = () => {
 
   const menuItems = [
     { path: '/agent/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-    { path: '/agent/clients', icon: Users, label: 'Clients' },
+    { path: '/agent/clients', icon: Users, label: 'Clients / Applications' },
     { path: '/agent/create-application', icon: UserPlus, label: 'Create Application' },
     { path: '/agent/messages', icon: MessageSquare, label: 'Messages' },
   ];
@@ -100,7 +100,7 @@ const AgentLayout: React.FC = () => {
               }`}
               title="MMR Burwan Agent Portal"
             >
-              <div className="w-8 h-8 sm:w-9 sm:h-9 lg:w-10 lg:h-10 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center shadow-md text-white font-serif font-bold text-base sm:text-lg lg:text-xl flex-shrink-0">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 lg:w-10 lg:h-10 rounded-full bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center shadow-md text-white font-serif font-bold text-base sm:text-lg lg:text-xl flex-shrink-0">
                 M
               </div>
               {!isCollapsed && (
@@ -108,7 +108,7 @@ const AgentLayout: React.FC = () => {
                   <span className="font-serif font-bold text-gray-900 leading-none text-sm sm:text-base lg:text-lg tracking-tight truncate">
                     MMR Burwan
                   </span>
-                  <span className="text-[9px] sm:text-[10px] uppercase tracking-widest text-blue-600 font-medium mt-0.5">
+                  <span className="text-[9px] sm:text-[10px] uppercase tracking-widest text-gold-600 font-medium mt-0.5">
                     Agent Portal
                   </span>
                 </div>
@@ -131,6 +131,9 @@ const AgentLayout: React.FC = () => {
               const Icon = item.icon;
               const isActive =
                 location.pathname === item.path ||
+                (item.path === '/agent/clients' &&
+                  (location.pathname.startsWith('/agent/applications') ||
+                    location.pathname.startsWith('/agent/divorce/applications'))) ||
                 (item.path !== '/agent/dashboard' && location.pathname.startsWith(item.path));
 
               return (
@@ -144,7 +147,7 @@ const AgentLayout: React.FC = () => {
                     ${isCollapsed ? 'justify-center p-2.5 sm:p-3' : 'gap-2 sm:gap-3 px-2.5 sm:px-4 py-2 sm:py-2.5 lg:py-3'}
                     ${
                       isActive
-                        ? 'bg-blue-50 text-blue-700 font-medium shadow-sm'
+                        ? 'bg-gold-50 text-gold-700 font-medium shadow-sm'
                         : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
                     }
                   `}
@@ -152,12 +155,12 @@ const AgentLayout: React.FC = () => {
                   <div className="relative flex-shrink-0">
                     <Icon size={18} className="sm:w-5 sm:h-5" />
                     {isCollapsed && item.label === 'Messages' && unreadCount > 0 && (
-                      <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-blue-600 rounded-full ring-2 ring-white"></span>
+                      <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-gold-600 rounded-full ring-2 ring-white"></span>
                     )}
                   </div>
                   {!isCollapsed && <span className="text-xs sm:text-sm truncate">{item.label}</span>}
                   {!isCollapsed && item.label === 'Messages' && unreadCount > 0 && (
-                    <span className="ml-auto bg-blue-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+                    <span className="ml-auto bg-gold-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
                       {unreadCount}
                     </span>
                   )}
@@ -220,12 +223,12 @@ const AgentLayout: React.FC = () => {
           <div className="flex items-center gap-2 sm:gap-4 ml-auto">
             <Link
               to="/agent/messages"
-              className="relative p-2 rounded-lg text-gray-600 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+              className="relative p-2 rounded-lg text-gray-600 hover:text-gold-700 hover:bg-gold-50 transition-colors"
               title="Messages with Admin"
             >
               <MessageSquare size={19} />
               {unreadCount > 0 && (
-                <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-blue-600 rounded-full ring-2 ring-white animate-pulse"></span>
+                <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-gold-600 rounded-full ring-2 ring-white animate-pulse"></span>
               )}
             </Link>
             <div className="h-4 w-px bg-gray-200" />

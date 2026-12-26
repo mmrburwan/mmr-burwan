@@ -220,22 +220,24 @@ const AgentMessagesPage: React.FC = () => {
 
   return (
     <div className="max-w-5xl mx-auto space-y-4">
-      {/* Top Header Bar */}
+      {/* Top Header Bar matching Admin Panel */}
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div>
           <Button
             variant="ghost"
             size="sm"
             onClick={() => navigate('/agent/dashboard')}
-            className="!text-xs sm:!text-sm text-gray-600 hover:text-gray-900"
+            className="mb-1 !text-xs sm:!text-sm !px-2 sm:!px-3 text-gray-600 hover:text-gray-900"
           >
-            <ArrowLeft size={16} className="mr-1 sm:mr-1.5" />
-            Dashboard
+            <ArrowLeft size={14} className="sm:w-4 sm:h-4 mr-1 sm:mr-2" />
+            Back
           </Button>
-          <div className="h-4 w-px bg-gray-200" />
-          <h1 className="font-serif text-lg sm:text-2xl font-bold text-gray-900">
-            Admin Communication
+          <h1 className="font-serif text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900">
+            Messages
           </h1>
+          <p className="text-xs sm:text-sm text-gray-600">
+            Direct communication desk with Marriage Registrar Admin
+          </p>
         </div>
 
         <Button
@@ -251,12 +253,12 @@ const AgentMessagesPage: React.FC = () => {
       </div>
 
       {/* Main Chat Interface Container */}
-      <Card className="p-0 overflow-hidden border border-slate-200 shadow-sm flex flex-col h-[calc(100vh-180px)] min-h-[500px]">
+      <Card className="p-0 overflow-hidden border border-slate-200/90 shadow-sm flex flex-col h-[calc(100vh-180px)] min-h-[500px]">
         {/* Chat Room Banner / Admin Profile Info */}
-        <div className="p-3 sm:p-4 bg-gradient-to-r from-blue-50/80 via-white to-gold-50/40 border-b border-gray-200 flex items-center justify-between gap-3 flex-shrink-0">
+        <div className="p-3 sm:p-4 bg-gradient-to-r from-gold-50/70 via-white to-slate-50/60 border-b border-gray-200 flex items-center justify-between gap-3 flex-shrink-0">
           <div className="flex items-center gap-3">
             <div className="relative">
-              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-gradient-to-br from-gold-500 to-amber-600 flex items-center justify-center text-white shadow-sm flex-shrink-0">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center text-white shadow-sm flex-shrink-0">
                 <ShieldCheck size={20} />
               </div>
               <span className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-white rounded-full"></span>
@@ -266,7 +268,7 @@ const AgentMessagesPage: React.FC = () => {
                 <h2 className="font-semibold text-sm sm:text-base text-gray-900">
                   Marriage Registrar Admin Desk
                 </h2>
-                <Badge variant="info" className="!text-[10px] hidden sm:inline-flex">
+                <Badge variant="default" className="!text-[10px] hidden sm:inline-flex !bg-gold-50 !text-gold-800 border border-gold-200">
                   Burwan MMR
                 </Badge>
               </div>
@@ -287,12 +289,12 @@ const AgentMessagesPage: React.FC = () => {
         <div className="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4 bg-slate-50/50">
           {isLoading ? (
             <div className="flex flex-col items-center justify-center h-full text-center py-12">
-              <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-blue-600 mb-3"></div>
+              <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-gold-500 mb-3"></div>
               <p className="text-xs sm:text-sm text-gray-500">Connecting to admin message channel...</p>
             </div>
           ) : messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-center max-w-md mx-auto py-8">
-              <div className="w-14 h-14 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 mb-4 shadow-sm">
+              <div className="w-14 h-14 rounded-2xl bg-gold-50 border border-gold-200 flex items-center justify-center text-gold-700 mb-4 shadow-sm">
                 <MessageSquare size={28} />
               </div>
               <h3 className="font-serif font-bold text-gray-900 text-base sm:text-lg mb-1">
@@ -313,12 +315,12 @@ const AgentMessagesPage: React.FC = () => {
                       key={idx}
                       type="button"
                       onClick={() => handleSendMessage(prompt)}
-                      className="w-full text-left text-xs bg-white hover:bg-blue-50 hover:border-blue-300 border border-gray-200 text-gray-700 px-3 py-2 rounded-xl transition-all flex items-center justify-between group shadow-2xs"
+                      className="w-full text-left text-xs bg-white hover:bg-gold-50 hover:border-gold-300 border border-gray-200 text-gray-700 px-3 py-2 rounded-xl transition-all flex items-center justify-between group shadow-2xs"
                     >
                       <span className="truncate">{prompt}</span>
                       <Send
                         size={12}
-                        className="text-gray-400 group-hover:text-blue-600 opacity-0 group-hover:opacity-100 transition-all ml-2 flex-shrink-0"
+                        className="text-gray-400 group-hover:text-gold-600 opacity-0 group-hover:opacity-100 transition-all ml-2 flex-shrink-0"
                       />
                     </button>
                   ))}
@@ -355,11 +357,11 @@ const AgentMessagesPage: React.FC = () => {
                       {/* Avatar */}
                       <div className="flex-shrink-0">
                         {isOwn ? (
-                          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white text-[11px] font-bold shadow-xs">
+                          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-gray-800 to-gray-900 flex items-center justify-center text-white text-[11px] font-bold shadow-xs">
                             {user?.name?.charAt(0).toUpperCase() || 'A'}
                           </div>
                         ) : (
-                          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-gold-500 to-amber-600 flex items-center justify-center text-white text-[11px] font-bold shadow-xs">
+                          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center text-white text-[11px] font-bold shadow-xs">
                             <ShieldCheck size={14} />
                           </div>
                         )}
@@ -380,7 +382,7 @@ const AgentMessagesPage: React.FC = () => {
                         <div
                           className={`rounded-2xl px-3.5 py-2.5 shadow-xs transition-all ${
                             isOwn
-                              ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-br-xs'
+                              ? 'bg-gradient-to-br from-gray-900 to-gray-800 text-white rounded-br-xs'
                               : 'bg-white border border-slate-200 text-gray-900 rounded-bl-xs'
                           }`}
                         >
@@ -406,12 +408,12 @@ const AgentMessagesPage: React.FC = () => {
 
                           <div
                             className={`flex items-center gap-1 mt-1 text-[9px] sm:text-[10px] ${
-                              isOwn ? 'text-blue-100 justify-end' : 'text-gray-400 justify-start'
+                              isOwn ? 'text-gray-300 justify-end' : 'text-gray-400 justify-start'
                             }`}
                           >
                             <span>{formatMessageTime(msg.timestamp)}</span>
                             {isOwn && (
-                              <CheckCheck size={12} className="text-blue-200 inline" />
+                              <CheckCheck size={12} className="text-gold-400 inline" />
                             )}
                           </div>
                         </div>
@@ -436,7 +438,7 @@ const AgentMessagesPage: React.FC = () => {
                 key={idx}
                 type="button"
                 onClick={() => handleSendMessage(prompt)}
-                className="text-[10px] whitespace-nowrap bg-white hover:bg-blue-50 hover:border-blue-300 border border-gray-200 text-gray-600 px-2.5 py-1 rounded-full transition-colors flex-shrink-0"
+                className="text-[10px] whitespace-nowrap bg-white hover:bg-gold-50 hover:border-gold-300 border border-gray-200 text-gray-600 px-2.5 py-1 rounded-full transition-colors flex-shrink-0"
               >
                 {prompt}
               </button>
@@ -470,10 +472,10 @@ const AgentMessagesPage: React.FC = () => {
               variant="outline"
               size="sm"
               onClick={() => setIsMentionModalOpen(true)}
-              className="!px-2.5 !py-2.5 !rounded-xl text-gray-600 hover:text-blue-600 hover:bg-blue-50 border-gray-200 flex items-center gap-1.5 flex-shrink-0"
+              className="!px-2.5 !py-2.5 !rounded-xl text-gray-600 hover:text-gold-700 hover:bg-gold-50 border-gray-200 flex items-center gap-1.5 flex-shrink-0"
               title="Mention an application"
             >
-              <FileText size={16} className="text-blue-600" />
+              <FileText size={16} className="text-gold-600" />
               <span className="text-xs hidden sm:inline font-medium">Mention App</span>
             </Button>
 
@@ -485,7 +487,7 @@ const AgentMessagesPage: React.FC = () => {
                 onKeyDown={handleKeyDown}
                 rows={1}
                 placeholder="Type your message to Marriage Registrar Admin... (Enter to send)"
-                className="w-full resize-none rounded-xl border border-gray-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 px-3.5 py-2.5 text-xs sm:text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none max-h-32 transition-all"
+                className="w-full resize-none rounded-xl border border-gray-200 focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 px-3.5 py-2.5 text-xs sm:text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none max-h-32 transition-all"
                 style={{ minHeight: '42px' }}
               />
             </div>
@@ -494,7 +496,7 @@ const AgentMessagesPage: React.FC = () => {
               type="submit"
               variant="primary"
               disabled={(!messageText.trim() && !selectedApplication) || isSending}
-              className="!px-4 !py-2.5 !rounded-xl !bg-blue-600 hover:!bg-blue-700 text-white flex-shrink-0 flex items-center gap-1.5"
+              className="!px-4 !py-2.5 !rounded-xl !bg-gray-900 hover:!bg-gray-800 text-white flex-shrink-0 flex items-center gap-1.5"
             >
               {isSending ? (
                 <Loader2 size={16} className="animate-spin" />
@@ -518,20 +520,23 @@ const AgentMessagesPage: React.FC = () => {
         <MentionApplicationModal
           isOpen={isMentionModalOpen}
           onClose={() => setIsMentionModalOpen(false)}
-          onSelect={(app) => {
-            const groomName = app.userDetails?.firstName
+          onSelect={(app, applicationType) => {
+            const firstParty = app.userDetails?.firstName
               ? `${app.userDetails.firstName} ${app.userDetails.lastName || ''}`.trim()
               : undefined;
-            const brideName = app.partnerForm?.firstName
+            const secondParty = app.partnerForm?.firstName
               ? `${app.partnerForm.firstName} ${app.partnerForm.lastName || ''}`.trim()
               : undefined;
+            const fallback1 = applicationType === 'divorce' ? 'Husband' : 'Groom';
+            const fallback2 = applicationType === 'divorce' ? 'Wife' : 'Bride';
 
             setSelectedApplication({
               type: 'application',
+              applicationType,
               id: app.id,
-              name: `${groomName || 'Groom'} & ${brideName || 'Bride'}`,
-              groomName,
-              brideName,
+              name: `${firstParty || fallback1} & ${secondParty || fallback2}`,
+              groomName: firstParty,
+              brideName: secondParty,
               status: app.status,
               verified: app.verified,
               certificateNumber: app.certificateNumber,

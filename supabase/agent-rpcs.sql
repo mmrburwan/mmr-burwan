@@ -15,6 +15,7 @@ BEGIN
       'id', id,
       'email', email,
       'name', raw_user_meta_data->>'name',
+      'nickname', NULLIF(btrim(raw_user_meta_data->>'nickname'), ''),
       'createdAt', created_at,
       'disabled', COALESCE((raw_user_meta_data->>'is_disabled')::boolean, false)
     )
@@ -88,6 +89,47 @@ BEGIN
     'id', target_user.id,
     'email', target_user.email,
     'disabled', is_disabled
+  );
+END;
+$$;
+
+-- Function to update or clear an agent's admin-assigned nickname
+CREATE OR REPLACE FUNCTION update_agent_nickname(target_user_id uuid, new_nickname text)
+RETURNS json
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  target_user auth.users;
+  cleaned_nickname text;
+BEGIN
+  SELECT * INTO target_user FROM auth.users WHERE id = target_user_id LIMIT 1;
+
+  IF target_user IS NULL THEN
+    RAISE EXCEPTION 'User not found';
+  END IF;
+
+  cleaned_nickname := NULLIF(btrim(COALESCE(new_nickname, '')), '');
+
+  IF cleaned_nickname IS NULL THEN
+    UPDATE auth.users
+    SET raw_user_meta_data = COALESCE(raw_user_meta_data, '{}'::jsonb) - 'nickname'
+    WHERE id = target_user.id;
+  ELSE
+    UPDATE auth.users
+    SET raw_user_meta_data = jsonb_set(
+      COALESCE(raw_user_meta_data, '{}'::jsonb),
+      '{nickname}',
+      to_jsonb(cleaned_nickname)
+    )
+    WHERE id = target_user.id;
+  END IF;
+
+  RETURN json_build_object(
+    'id', target_user.id,
+    'email', target_user.email,
+    'name', target_user.raw_user_meta_data->>'name',
+    'nickname', cleaned_nickname
   );
 END;
 $$;

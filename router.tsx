@@ -48,6 +48,7 @@ const AgentDashboardPage = lazy(() => import('./pages/agent/AgentDashboardPage')
 const AgentClientsPage = lazy(() => import('./pages/agent/AgentClientsPage'));
 const AgentCreateApplicationPage = lazy(() => import('./pages/agent/AgentCreateApplicationPage'));
 const AgentApplicationViewPage = lazy(() => import('./pages/agent/AgentApplicationViewPage'));
+const AgentDivorceApplicationViewPage = lazy(() => import('./pages/agent/AgentDivorceApplicationViewPage'));
 const AgentMessagesPage = lazy(() => import('./pages/agent/AgentMessagesPage'));
 const VerifyPage = lazy(() => import('./pages/verify/VerifyPage'));
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage'));
@@ -322,6 +323,14 @@ const router = createBrowserRouter(
           element: (
             <Suspense fallback={<LoadingSpinner />}>
               <AgentApplicationViewPage />
+            </Suspense>
+          ),
+        },
+        {
+          path: 'divorce/applications/:id',
+          element: (
+            <Suspense fallback={<LoadingSpinner />}>
+              <AgentDivorceApplicationViewPage />
             </Suspense>
           ),
         },

@@ -196,6 +196,7 @@ interface VerifyApplicationModalProps {
     isReuploaded?: boolean;
   }>;
   initialCertificateDetails?: CertificateDetails;
+  currentRegistrarName?: string;
   marriageDate?: string;
   groomDob?: string;
   brideDob?: string;
@@ -210,6 +211,7 @@ const VerifyApplicationModal: React.FC<VerifyApplicationModalProps> = ({
   currentRegistrationDate,
   documents = [],
   initialCertificateDetails,
+  currentRegistrarName,
   marriageDate,
   groomDob,
   brideDob,
@@ -317,10 +319,10 @@ const VerifyApplicationModal: React.FC<VerifyApplicationModalProps> = ({
         serialYear: parsed.serialYear,
         pageNumber: parsed.pageNumber,
         registrationDate: currentRegistrationDate || '',
-        registrarName: 'minhajul_islam_khan', // Default to Minhajul Islam Khan
+        registrarName: currentRegistrarName || 'minhajul_islam_khan',
       });
     }
-  }, [isOpen, currentCertificateNumber, currentRegistrationDate, reset, initialCertificateDetails]);
+  }, [isOpen, currentCertificateNumber, currentRegistrationDate, currentRegistrarName, reset, initialCertificateDetails]);
 
   const onSubmit = async (data: any) => {
     // Prevent submission if there are rejected documents

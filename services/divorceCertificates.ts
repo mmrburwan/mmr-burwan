@@ -217,6 +217,30 @@ export const divorceCertificateService = {
     return this.mapCertificate(data);
   },
 
+  async getDivorceCertificatesByApplicationIds(applicationIds: string[]): Promise<Record<string, DivorceCertificate>> {
+    if (!applicationIds || applicationIds.length === 0) {
+      return {};
+    }
+
+    const { data, error } = await supabase
+      .from('divorce_certificates')
+      .select('*')
+      .in('divorce_application_id', applicationIds);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    const map: Record<string, DivorceCertificate> = {};
+    for (const row of data || []) {
+      const cert = this.mapCertificate(row);
+      if (cert.divorceApplicationId) {
+        map[cert.divorceApplicationId] = cert;
+      }
+    }
+    return map;
+  },
+
   async updateDownloadPermission(certificateId: string, canDownload: boolean): Promise<void> {
     const { data: certData, error } = await supabase
       .from('divorce_certificates')

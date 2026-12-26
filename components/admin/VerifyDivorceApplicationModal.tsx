@@ -178,6 +178,8 @@ interface VerifyDivorceApplicationModalProps {
   applicationId: string;
   currentCertificateNumber?: string;
   currentRegistrationDate?: string;
+  currentRegistrarName?: string;
+  initialCertificateDetails?: CertificateDetails;
   divorceDate?: string;
   divorceType?: string;
   talaqDate1?: string;
@@ -192,6 +194,8 @@ const VerifyDivorceApplicationModal: React.FC<VerifyDivorceApplicationModalProps
   applicationId,
   currentCertificateNumber,
   currentRegistrationDate,
+  currentRegistrarName,
+  initialCertificateDetails,
   divorceDate,
   divorceType,
   talaqDate1,
@@ -250,7 +254,7 @@ const VerifyDivorceApplicationModal: React.FC<VerifyDivorceApplicationModalProps
 
   useEffect(() => {
     if (isOpen) {
-      const parsed = parseCertificateNumber(currentCertificateNumber);
+      const parsed = initialCertificateDetails || parseCertificateNumber(currentCertificateNumber);
       reset({
         bookNumber: parsed.bookNumber,
         volumeNumber: parsed.volumeNumber,
@@ -260,14 +264,14 @@ const VerifyDivorceApplicationModal: React.FC<VerifyDivorceApplicationModalProps
         serialYear: parsed.serialYear,
         pageNumber: parsed.pageNumber,
         registrationDate: currentRegistrationDate || '',
-        registrarName: 'minhajul_islam_khan',
+        registrarName: currentRegistrarName || 'minhajul_islam_khan',
         divorceDate: divorceDate || '',
         talaqDate1: talaqDate1 || divorceDate || '',
         talaqDate2: talaqDate2 || divorceDate || '',
         talaqDate3: talaqDate3 || divorceDate || '',
       });
     }
-  }, [isOpen, currentCertificateNumber, currentRegistrationDate, divorceDate, talaqDate1, talaqDate2, talaqDate3, reset]);
+  }, [isOpen, currentCertificateNumber, currentRegistrationDate, currentRegistrarName, initialCertificateDetails, divorceDate, talaqDate1, talaqDate2, talaqDate3, reset]);
 
   const onSubmit = async (data: any) => {
     setIsSubmitting(true);

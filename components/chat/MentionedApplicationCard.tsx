@@ -1,10 +1,10 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileText, ExternalLink, X, CheckCircle, Clock, AlertCircle } from 'lucide-react';
-import Badge from '../ui/Badge';
+import { FileText, FileX, ExternalLink, X, CheckCircle, Clock } from 'lucide-react';
 
 export interface ApplicationMentionData {
   type?: string;
+  applicationType?: 'marriage' | 'divorce';
   id: string;
   name?: string;
   groomName?: string;
@@ -31,51 +31,80 @@ export const MentionedApplicationCard: React.FC<MentionedApplicationCardProps> =
 }) => {
   const navigate = useNavigate();
 
-  const groom = application.groomName || application.name?.split('&')?.[0]?.trim() || 'Groom';
-  const bride = application.brideName || application.name?.split('&')?.[1]?.trim() || 'Bride';
+  const isDivorce = application.applicationType === 'divorce';
+  const party1 =
+    application.groomName ||
+    application.name?.split('&')?.[0]?.trim() ||
+    (isDivorce ? 'Husband' : 'Groom');
+  const party2 =
+    application.brideName ||
+    application.name?.split('&')?.[1]?.trim() ||
+    (isDivorce ? 'Wife' : 'Bride');
   const status = application.status || 'submitted';
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (mode === 'draft') return;
 
-    if (userRole === 'admin') {
-      navigate(`/admin/applications/${application.id}`);
-    } else if (userRole === 'agent') {
-      navigate(`/agent/applications/${application.id}`);
+    const isAdmin =
+      userRole === 'admin' ||
+      (!userRole && !window.location.pathname.startsWith('/agent'));
+
+    if (isDivorce) {
+      navigate(
+        isAdmin
+          ? `/admin/divorce/applications/${application.id}`
+          : `/agent/divorce/applications/${application.id}`
+      );
     } else {
-      // Default to admin route if user is on admin path, otherwise agent or client
-      if (window.location.pathname.startsWith('/admin')) {
-        navigate(`/admin/applications/${application.id}`);
-      } else if (window.location.pathname.startsWith('/agent')) {
-        navigate(`/agent/applications/${application.id}`);
-      } else {
-        navigate(`/admin/applications/${application.id}`);
-      }
+      navigate(
+        isAdmin
+          ? `/admin/applications/${application.id}`
+          : `/agent/applications/${application.id}`
+      );
     }
   };
 
   // Draft mode preview bar above textarea
   if (mode === 'draft') {
     return (
-      <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-blue-50/90 border border-blue-200 rounded-xl text-xs text-blue-900 animate-fadeIn">
+      <div
+        className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-xs border animate-fadeIn ${
+          isDivorce
+            ? 'bg-rose-50/90 border-rose-200 text-rose-900'
+            : 'bg-gold-50/90 border-gold-200 text-gray-900'
+        }`}
+      >
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center flex-shrink-0">
-            <FileText size={13} />
+          <div
+            className={`w-6 h-6 rounded-lg text-white flex items-center justify-center flex-shrink-0 ${
+              isDivorce ? 'bg-rose-600' : 'bg-gold-600'
+            }`}
+          >
+            {isDivorce ? <FileX size={13} /> : <FileText size={13} />}
           </div>
           <div className="flex items-center gap-1.5 truncate">
-            <span className="font-semibold text-blue-950 truncate">
-              🤵 {groom} & 👰 {bride}
+            <span
+              className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border flex-shrink-0 ${
+                isDivorce
+                  ? 'bg-white text-rose-700 border-rose-200'
+                  : 'bg-white text-gold-800 border-gold-200'
+              }`}
+            >
+              {isDivorce ? 'Divorce' : 'Marriage'}
             </span>
-            <span className="text-[10px] text-blue-600 font-mono hidden sm:inline">
+            <span className="font-semibold truncate">
+              {party1} &amp; {party2}
+            </span>
+            <span className="text-[10px] opacity-70 font-mono hidden sm:inline">
               (#{application.id.slice(0, 8)})
             </span>
             {application.verified ? (
-              <span className="text-[9px] bg-emerald-100 text-emerald-800 font-semibold px-1.5 py-0.2 rounded-full">
+              <span className="text-[9px] bg-emerald-100 text-emerald-800 font-semibold px-1.5 py-0.5 rounded-full">
                 Verified
               </span>
             ) : (
-              <span className="text-[9px] bg-blue-200/70 text-blue-800 font-medium px-1.5 py-0.2 rounded-full capitalize">
+              <span className="text-[9px] bg-white/80 text-gray-700 border border-gray-200 font-medium px-1.5 py-0.5 rounded-full capitalize">
                 {status}
               </span>
             )}
@@ -86,7 +115,11 @@ export const MentionedApplicationCard: React.FC<MentionedApplicationCardProps> =
           <button
             type="button"
             onClick={onRemove}
-            className="p-1 text-blue-600 hover:text-blue-900 hover:bg-blue-100 rounded-lg transition-colors flex-shrink-0"
+            className={`p-1 rounded-lg transition-colors flex-shrink-0 ${
+              isDivorce
+                ? 'text-rose-600 hover:text-rose-900 hover:bg-rose-100'
+                : 'text-gold-700 hover:text-gray-900 hover:bg-gold-100'
+            }`}
             title="Remove mentioned application"
           >
             <X size={14} />
@@ -104,33 +137,44 @@ export const MentionedApplicationCard: React.FC<MentionedApplicationCardProps> =
         mt-1.5 mb-1 p-2.5 sm:p-3 rounded-xl border transition-all cursor-pointer select-none group
         ${
           isOwn
-            ? 'bg-blue-700/60 hover:bg-blue-700/80 border-blue-400/40 text-white'
+            ? 'bg-white/10 hover:bg-white/15 border-white/25 text-white'
+            : isDivorce
+            ? 'bg-rose-50/70 hover:bg-rose-50 border-rose-200 text-gray-900'
             : 'bg-gradient-to-r from-amber-50/60 to-orange-50/40 hover:bg-amber-100/50 border-amber-200/80 text-gray-900'
         }
       `}
-      title="Click to view application details"
+      title={`Click to view ${isDivorce ? 'divorce ' : ''}application details`}
     >
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-1.5">
-          <FileText size={13} className={isOwn ? 'text-blue-200' : 'text-amber-700'} />
+          {isDivorce ? (
+            <FileX size={13} className={isOwn ? 'text-rose-200' : 'text-rose-700'} />
+          ) : (
+            <FileText size={13} className={isOwn ? 'text-gold-300' : 'text-amber-700'} />
+          )}
           <span
             className={`text-[10px] font-bold uppercase tracking-wider ${
-              isOwn ? 'text-blue-200' : 'text-amber-800'
+              isOwn ? 'text-gray-200' : isDivorce ? 'text-rose-800' : 'text-amber-800'
             }`}
           >
-            Referenced Application
+            {isDivorce ? 'Referenced Divorce Application' : 'Referenced Application'}
           </span>
         </div>
         <div className="flex items-center gap-1 text-[11px] font-semibold group-hover:translate-x-0.5 transition-transform">
-          <span className={isOwn ? 'text-blue-100' : 'text-amber-900'}>View</span>
-          <ExternalLink size={12} className={isOwn ? 'text-blue-200' : 'text-amber-700'} />
+          <span className={isOwn ? 'text-white/90' : isDivorce ? 'text-rose-900' : 'text-amber-900'}>
+            View
+          </span>
+          <ExternalLink
+            size={12}
+            className={isOwn ? 'text-white/80' : isDivorce ? 'text-rose-700' : 'text-amber-700'}
+          />
         </div>
       </div>
 
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
           <p className={`font-semibold text-xs sm:text-sm truncate ${isOwn ? 'text-white' : 'text-gray-900'}`}>
-            🤵 {groom} & 👰 {bride}
+            {party1} &amp; {party2}
           </p>
           <div className="flex items-center gap-2 mt-0.5 text-[10px] opacity-80">
             <span className="font-mono truncate">ID: {application.id.slice(0, 8)}...</span>
@@ -145,7 +189,7 @@ export const MentionedApplicationCard: React.FC<MentionedApplicationCardProps> =
             <span
               className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
                 isOwn
-                  ? 'bg-emerald-400/30 text-emerald-200 border border-emerald-400/40'
+                  ? 'bg-emerald-400/25 text-emerald-100 border border-emerald-300/40'
                   : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
               }`}
             >
@@ -156,7 +200,7 @@ export const MentionedApplicationCard: React.FC<MentionedApplicationCardProps> =
             <span
               className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full capitalize ${
                 isOwn
-                  ? 'bg-white/20 text-white border border-white/20'
+                  ? 'bg-white/20 text-white border border-white/25'
                   : 'bg-gray-100 text-gray-700 border border-gray-200'
               }`}
             >

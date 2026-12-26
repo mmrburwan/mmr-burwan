@@ -46,6 +46,30 @@ export const auditService = {
       id: log.id,
       actorId: log.actor_id,
       actorName: log.actor_name,
+      actorRole: log.actor_role,
+      action: log.action,
+      resourceType: log.resource_type,
+      resourceId: log.resource_id,
+      details: log.details,
+      timestamp: log.timestamp,
+    }));
+  },
+
+  async getLogsByResourceId(resourceId: string): Promise<AuditLog[]> {
+    const { data, error } = await supabase
+      .from('audit_logs')
+      .select('*')
+      .eq('resource_id', resourceId)
+      .order('timestamp', { ascending: false });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return (data || []).map((log) => ({
+      id: log.id,
+      actorId: log.actor_id,
+      actorName: log.actor_name,
       actorRole: log.actor_role as UserRole,
       action: log.action,
       resourceType: log.resource_type,
